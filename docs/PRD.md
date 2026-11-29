@@ -110,6 +110,13 @@ Price and time copy is updated to ₹899 per ticket and the three slots. Every "
 
 The in-progress booking survives a page reload during payment.
 
+**Paying online (Razorpay Standard Checkout).** When the backend has Razorpay keys (live keys: every booking; test keys: only `book.html?pay=razorpay`), step 1 changes and step 2 gets shorter. Prices are the same as with the QR; Razorpay's fee comes out of what Lil' Hoppers receives.
+- **Pay ₹total** holds the places and opens Razorpay's payment window straight away, for an order of exactly the total, tagged with the booking ID, with the email and phone prefilled. The window closes when the 20-minute hold runs out.
+- Closing the window leaves a **Pay ₹total** button with the booking ID and the countdown (no QR, UPI ID or "Payment done"). Changing the choices updates the hold and makes a new order for the new total. A failed payment shows Razorpay's reason and "You can try again". If Razorpay's script can't load, the page falls back to the UPI QR for that booking.
+- After payment the backend checks the signature (HMAC-SHA256 of order ID | payment ID with the key secret), fetches the payment and captures it if needed, and only then marks the booking **Verified**, sends the confirmation email with the entry QR and the "paid online" alert. Wrong signature, another booking's order, or an unpaid payment: refused, nothing marked paid.
+- **Details:** "Payment received and your booking is confirmed!": parent's and children's names only, no screenshot, no "Back to payment". **Ticket:** "Confirmed", Payment "Paid online".
+- Tab closed right after paying: the timer job (every 10 minutes) checks recent unpaid holds that have an order and confirms any that were paid. Paid after the hold ran out and the slot filled: Rejected, "Refund needed" alert with the payment ID. Paid twice: the first payment counts; the second is noted for a refund and alerted.
+
 ## 6. Statuses
 
 | Booking status | Payment status | Counts toward capacity | How it gets there |
@@ -173,7 +180,8 @@ The admin page is protected by a passcode stored on the server. It shows:
 
 ## 9. Data and integrations
 
-- **Google Sheets is the system of record.** Every booking and payment detail is written to the "Bookings" sheet as it happens, and capacities live in the "Slots" sheet. Columns: Booking ID, Created At, Slot ID, Slot Time, Children, Child Names, Parent Name, Email, Phone, Extra Parent, Extra Parent Charge, Ticket Subtotal, Santa Gift Qty, Santa Gift Subtotal, Expected Total, UPI Transaction ID, Screenshot URL, Screenshot Check, Screenshot Shows, Screenshot Check Note, Status, Payment Status, Verified Amount, Verified At, Hold Expires At, Submitted At, Pending Email Sent At, Confirmation Email Sent At, Rejection Reason, Admin Notes.
+- **Google Sheets is the system of record.** Every booking and payment detail is written to the "Bookings" sheet as it happens, and capacities live in the "Slots" sheet. Columns: Booking ID, Created At, Slot ID, Slot Time, Children, Child Names, Parent Name, Email, Phone, Extra Parent, Extra Parent Charge, Ticket Subtotal, Santa Gift Qty, Santa Gift Subtotal, Expected Total, UPI Transaction ID, Screenshot URL, Screenshot Check, Screenshot Shows, Screenshot Check Note, Status, Payment Status, Verified Amount, Verified At, Hold Expires At, Submitted At, Pending Email Sent At, Confirmation Email Sent At, Rejection Reason, Admin Notes, Rejection Email Sent At, Checked In At, Payment Method, Razorpay Order ID, Razorpay Payment ID (the last three are added by themselves the first time an online payment is used).
+- **Razorpay:** keys in the Apps Script **Script properties** `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (never in the code or on the website). The site gets only the key ID, with each order.
 - **Google Drive:** screenshots are saved to the "Lil Hoppers – Payment screenshots" folder, named with the booking ID, and linked from the booking row. They stay private to the hello.lilhoppers account.
 - **Backend:** a Google Apps Script web app bound to the sheet, deployed as hello.lilhoppers@gmail.com. A timer job marks expired holds as Abandoned every 10 minutes. Capacity checks also do this on the spot.
 - **Hosting:** the public site and admin page are static files on GitHub Pages.

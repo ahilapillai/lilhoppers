@@ -35,6 +35,19 @@ Do every step signed in to Google as **hello.lilhoppers@gmail.com**. Emails are 
 
 **Changing the code later:** edit it in Apps Script, then go to **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same.
 
+## 2a. Online payments with Razorpay (optional)
+
+With Razorpay keys, parents pay in Razorpay's payment window (UPI apps, cards, netbanking) and the booking is confirmed automatically: no QR, no screenshot, nothing to check by hand. Without keys, the site uses the UPI QR as before. The price is the same either way (₹938 for one kid); Razorpay's fee (2% + GST) comes out of what Lil' Hoppers receives.
+
+1. **Paste the latest `apps-script/Code.gs` and `apps-script/appsscript.json`** into Apps Script and save (the manifest now allows calls to Razorpay).
+2. **Add the keys as Script properties** (never in the code or on the website): **Project Settings → Script properties → Add script property**: `RAZORPAY_KEY_ID` = `rzp_test_…` (or `rzp_live_…`) and `RAZORPAY_KEY_SECRET` = its secret, from the Razorpay dashboard (**Account & Settings → API keys**). Save.
+3. **Run `connectRazorpay`** once from the editor (pick it in the function list, click **Run**, and allow access when Google asks). The log should say "Razorpay keys work".
+4. **Deploy a new version** (Deploy → Manage deployments → pencil → New version → Deploy).
+
+**Test keys** (`rzp_test_…`): only `https://lilhoppers.co/book.html?pay=razorpay` uses Razorpay, so you can try it while parents still see the QR. In the test window, pay with the UPI ID `success@razorpay` (or `failure@razorpay` to see a failed payment). Test bookings are marked "Razorpay (test)" and "[TEST]" in the alert: delete those rows afterwards. **Live keys** (`rzp_live_…`, after Razorpay activates the account): every booking pays with Razorpay. `book.html?pay=upi` always shows the QR. To switch Razorpay off, delete the two Script properties.
+
+How it works: each hold creates a Razorpay order for the exact total, tagged with the booking ID. After payment the page sends Razorpay's signature to the backend, which checks it with the secret (HMAC-SHA256), fetches the payment to make sure it was captured, marks the booking **Verified**, emails the confirmation with the entry QR, and sends you the "New booking · paid online" alert. The page then asks only for the names. If a parent closes the tab right after paying, the 10-minute timer finds the payment on Razorpay and confirms it anyway. A payment that arrives after the slot filled up is saved as Rejected with a "Refund needed" alert naming the payment ID (refund it from the Razorpay dashboard).
+
 ## 3. Analytics and recordings (optional)
 
 1. **Google Analytics:** at [analytics.google.com](https://analytics.google.com), signed in as hello.lilhoppers@gmail.com, create an account and a property ("Lil' Hoppers", India, INR), then a **Web** data stream for `https://lilhoppers.co`. Copy its **Measurement ID** (`G-…`).

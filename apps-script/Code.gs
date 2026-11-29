@@ -25,6 +25,7 @@ var CONFIG = {
   MAX_CHILDREN: 10,
   MAX_SCREENSHOT_BYTES: 5 * 1024 * 1024,
   // BOOKING_FEE: the flat 'Booking & support fee' added once per booking. Keep in step with assets/js/config.js.
+  // (Paying online, Razorpay's fee comes out of the total: parents pay the same either way.)
   // GROUP_DEALS: codes applied automatically by the number of children (the lowest price that applies wins).
   PRICES: {
     CHILD_TICKET: 899, EXTRA_PARENT: 199, SANTA_GIFT: 299, BOOKING_FEE: 39,
@@ -57,7 +58,8 @@ var BOOKING_HEADERS = [
   'Booking ID', 'Created At', 'Slot Time', 'Children', 'Child Names', 'Parent Name', 'Email', 'Phone',
   'Extra Parent', 'Extra Parent Charge', 'Ticket Subtotal', 'Santa Gift Qty', 'Santa Gift Subtotal', 'Expected Total',
   'UPI Transaction ID', 'Screenshot URL', 'Screenshot Check', 'Screenshot Shows', 'Screenshot Check Note', 'Status', 'Payment Status', 'Verified Amount', 'Verified At',
-  'Hold Expires At', 'Submitted At', 'Pending Email Sent At', 'Confirmation Email Sent At', 'Rejection Reason', 'Admin Notes', 'Rejection Email Sent At', 'Checked In At'
+  'Hold Expires At', 'Submitted At', 'Pending Email Sent At', 'Confirmation Email Sent At', 'Rejection Reason', 'Admin Notes', 'Rejection Email Sent At', 'Checked In At',
+  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID'
 ];
 
 var SLOT_HEADERS = ['Slot ID', 'Label', 'Time', 'Capacity'];
@@ -173,7 +175,7 @@ function validateContact_(p) {
   return { ok: true, value: { email: email, phone: phone } };
 }
 
-function validateDetails(p, children) {
+function validateDetails(p, children, paidOnline) {
   var name = String(p.parentName || '').trim();
   if (name.length < 2 || name.length > 80) return { ok: false, code: 'BAD_NAME', error: "Add the parent's name." };
   var contact = validateContact_(p);
@@ -183,6 +185,8 @@ function validateDetails(p, children) {
   if (names.length !== children || names.some(function (n) { return n.length < 1 || n.length > 60; })) {
     return { ok: false, code: 'BAD_CHILD_NAMES', error: children === 1 ? "Add your child's name." : "Add each child's name." };
   }
+  // Paid online with Razorpay: the payment is already confirmed, so only the names are needed.
+  if (paidOnline) return { ok: true, value: { parentName: name, email: email, phone: phone, childNames: names, utr: '', hasShot: false } };
   var utr = String(p.utr || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
   var hasShot = !!(p.screenshot && p.screenshot.data);
   if (utr && (utr.length < 12 || utr.length > 35)) return { ok: false, code: 'BAD_UTR', error: 'The UPI transaction ID should be at least 12 characters.' };
@@ -239,6 +243,7 @@ function doPost(e) {
       createHold: apiCreateHold,
       cancelHold: apiCancelHold,
       submitBooking: apiSubmitBooking,
+      verifyPayment: apiVerifyPayment,
       adminList: adminOnly(apiAdminList),
       adminVerify: adminOnly(apiAdminVerify),
       adminReject: adminOnly(apiAdminReject),
@@ -291,6 +296,7 @@ function apiCreateHold(p) {
     if (!c.ok) return c;
     contact = c.value;
   }
+  var rzp = razorpayFor_(p);
   return withLock(function () {
     var now = Date.now();
     var rows = readBookings();
@@ -315,17 +321,27 @@ function apiCreateHold(p) {
       'Expected Total': amounts.total, 'Status': STATUS.AWAITING, 'Payment Status': PAYMENT.NOT_PAID, 'Hold Expires At': holdExpires
     };
     if (contact) { fields['Email'] = contact.email; fields['Phone'] = contact.phone; }
-    var id;
+    var id = prev ? String(prev.b.bookingId) : newBookingId_(rows);
+    // Paying online: a Razorpay order for this exact total, tagged with the booking ID. Each change makes a new order
+    // (the amount changes). If Razorpay can't be reached, the hold still stands and the page shows the UPI QR instead.
+    var order = null;
+    if (rzp) {
+      try {
+        order = razorpayApi_(rzp, 'post', '/orders', { amount: Math.round(amounts.total * 100), currency: 'INR', receipt: id, notes: { booking_id: id, slot: sel.slot.time } });
+        fields['Payment Method'] = rzp.test ? 'Razorpay (test)' : 'Razorpay';
+        fields['Razorpay Order ID'] = order.id;
+      } catch (err) {
+        console.error('Razorpay order failed for ' + id + ': ' + err);
+      }
+    }
     if (prev) {
-      id = String(prev.b.bookingId);
       updateBooking_(prev.rowIndex, fields);
     } else {
-      id = newBookingId_(rows);
       fields['Booking ID'] = id;
       fields['Created At'] = new Date(now);
       appendBooking_(fields);
     }
-    return {
+    var res = {
       ok: true,
       bookingId: id,
       slot: { id: sel.slot.id, label: sel.slot.label, time: sel.slot.time },
@@ -333,6 +349,8 @@ function apiCreateHold(p) {
       holdExpiresAt: holdExpires.toISOString(),
       upi: { id: CONFIG.UPI_ID, payee: CONFIG.UPI_PAYEE, uri: upiUri(amounts.total, id) }
     };
+    if (order) res.razorpay = { keyId: rzp.id, orderId: order.id, amount: order.amount, currency: order.currency, test: rzp.test };
+    return res;
   });
 }
 
@@ -347,7 +365,8 @@ function apiSubmitBooking(p) {
   var bookingId = String(p.bookingId || '');
   var found = findBooking_(readBookings(), bookingId);
   if (!found) return { ok: false, code: 'NOT_FOUND', error: 'We could not find this booking. Please start again.' };
-  var d = validateDetails(p, Number(found.b.children));
+  var paidOnline = !!found.b.rzpPaymentId;
+  var d = validateDetails(p, Number(found.b.children), paidOnline);
   if (!d.ok) return d;
   var det = d.value;
 
@@ -378,13 +397,14 @@ function apiSubmitBooking(p) {
       'Child Names': det.childNames.join(', '), 'Parent Name': det.parentName, 'Email': det.email, 'Phone': det.phone,
       'UPI Transaction ID': det.utr, 'Screenshot URL': screenshotUrl, 'Submitted At': new Date(now)
     };
+    if (b.rzpPaymentId) delete details['UPI Transaction ID']; // keep the UPI reference Razorpay gave us
     var check = checkFromPayload_(p, det.hasShot);
     Object.keys(check).forEach(function (k) { details[k] = check[k]; });
 
     // Already verified (marked in the sheet from the payment, before these details arrived): keep it
     // verified, save the details, and send the confirmation instead of "payment being checked".
     if (b.status === STATUS.VERIFIED) {
-      details['Admin Notes'] = appendNote_(b.adminNotes, 'Details arrived after the payment was marked Verified.');
+      if (!b.rzpPaymentId) details['Admin Notes'] = appendNote_(b.adminNotes, 'Details arrived after the payment was marked Verified.');
       updateBooking_(row.rowIndex, details);
       var v = findBooking_(readBookings(), bookingId);
       return { ok: true, booking: v.b, rowIndex: v.rowIndex, verified: true };
@@ -427,7 +447,8 @@ function apiSubmitBooking(p) {
         updateBooking_(outcome.rowIndex, { 'Admin Notes': appendNote_(outcome.booking.adminNotes, 'Confirmation email failed: ' + err) });
       }
     }
-    try { sendBookingAlert_(outcome.booking, false); } catch (err) { console.error('Booking alert failed: ' + err); }
+    // Paid online: the alert went out when the payment came in.
+    if (!outcome.booking.rzpPaymentId) { try { sendBookingAlert_(outcome.booking, false); } catch (err) { console.error('Booking alert failed: ' + err); } }
     return publicResult_(outcome.booking);
   }
   try {
@@ -454,7 +475,9 @@ function publicResult_(b) {
     status: b.status,
     paymentStatus: b.paymentStatus,
     slot: { id: b.slotId, time: b.slotTime },
-    amounts: storedAmounts_(b)
+    amounts: storedAmounts_(b),
+    paymentId: b.rzpPaymentId || '',
+    paymentMethod: b.paymentMethod || ''
   };
 }
 
@@ -653,6 +676,201 @@ function apiAdminUpdateCapacity(p) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Online payments (Razorpay Standard Checkout)                         */
+/* ------------------------------------------------------------------ */
+/*
+ * The keys live in Project Settings → Script properties, never in this file or on the website:
+ *   RAZORPAY_KEY_ID      rzp_test_… or rzp_live_…   (the key ID is public: the booking page gets it from createHold)
+ *   RAZORPAY_KEY_SECRET  the matching key secret      (stays here: it signs and checks payments)
+ * Live keys: every booking pays with Razorpay. Test keys: only book.html?pay=razorpay does, so you can try it
+ * while parents still see the UPI QR. No keys: the UPI QR, as before. book.html?pay=upi always shows the QR.
+ */
+
+var PAYMENT_HELP = "We couldn't confirm this payment. If money left your account, WhatsApp us on +91 96864 53295 with your booking ID and we'll sort it out.";
+
+function razorpayKeys_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = String(props.getProperty('RAZORPAY_KEY_ID') || '').trim();
+  var secret = String(props.getProperty('RAZORPAY_KEY_SECRET') || '').trim();
+  if (!id || !secret) return null;
+  return { id: id, secret: secret, test: id.indexOf('rzp_test_') === 0 };
+}
+
+/** The keys to take this booking's payment with, or null for the UPI QR. */
+function razorpayFor_(p) {
+  if (p.pay === 'upi') return null;
+  var keys = razorpayKeys_();
+  if (!keys || (keys.test && p.pay !== 'razorpay')) return null;
+  return keys;
+}
+
+/** Calls the Razorpay API. Returns the parsed JSON, or throws with Razorpay's error message. */
+function razorpayApi_(keys, method, path, body) {
+  var opts = { method: method, muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(keys.id + ':' + keys.secret) } };
+  if (body) { opts.contentType = 'application/json'; opts.payload = JSON.stringify(body); }
+  var res = UrlFetchApp.fetch('https://api.razorpay.com/v1' + path, opts);
+  var code = res.getResponseCode(), text = res.getContentText() || '{}', data = {};
+  try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
+  if (code >= 200 && code < 300) return data;
+  var err = new Error('Razorpay ' + method.toUpperCase() + ' ' + path.split('?')[0] + ' failed (' + code + '): ' + String((data.error && data.error.description) || text).slice(0, 200));
+  err.status = code;
+  throw err;
+}
+
+function hmacHex_(message, secret) {
+  return Utilities.computeHmacSha256Signature(message, secret).map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+function sameText_(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * The booking page sends what Razorpay's checkout gave it after a successful payment. Only Razorpay (which shares
+ * our key secret) can make a signature that matches, so a match proves this payment was made for this order.
+ * Then the payment is fetched from Razorpay to check it went through, and the booking is confirmed.
+ */
+function apiVerifyPayment(p) {
+  var keys = razorpayKeys_();
+  if (!keys) return { ok: false, code: 'NOT_SET_UP', error: 'Online payments are not set up yet.' };
+  var bookingId = String(p.bookingId || ''), orderId = String(p.razorpay_order_id || '');
+  var paymentId = String(p.razorpay_payment_id || ''), signature = String(p.razorpay_signature || '');
+  if (!bookingId || !orderId || !paymentId || !signature) return { ok: false, code: 'MISSING_FIELDS', error: PAYMENT_HELP };
+  if (!sameText_(hmacHex_(orderId + '|' + paymentId, keys.secret), signature)) {
+    console.warn('Payment signature mismatch for ' + bookingId + ' (' + paymentId + ')');
+    return { ok: false, code: 'BAD_SIGNATURE', error: PAYMENT_HELP };
+  }
+  return confirmRazorpayPayment_(keys, bookingId, orderId, paymentId);
+}
+
+/** Marks the booking paid (Verified) for a Razorpay payment, emails the parent and alerts Lil' Hoppers. Safe to call twice. */
+function confirmRazorpayPayment_(keys, bookingId, orderId, paymentId) {
+  var found = findBooking_(readBookings(), bookingId);
+  if (!found) return { ok: false, code: 'NOT_FOUND', error: PAYMENT_HELP };
+  if (String(found.b.rzpPaymentId) === paymentId) return publicResult_(found.b); // already done (a retry, or the timer got there first)
+
+  var pay = razorpayApi_(keys, 'get', '/payments/' + encodeURIComponent(paymentId));
+  if (pay.order_id !== orderId) return { ok: false, code: 'BAD_ORDER', error: PAYMENT_HELP };
+  // The order must be this booking's: the one saved with it, or (after a quick change of choices) one made for it.
+  if (String(found.b.rzpOrderId) !== orderId && String(razorpayApi_(keys, 'get', '/orders/' + encodeURIComponent(orderId)).receipt) !== bookingId) {
+    return { ok: false, code: 'BAD_ORDER', error: PAYMENT_HELP };
+  }
+  // Accounts set to capture by hand leave payments 'authorized' (refunded by Razorpay after a few days): capture them.
+  if (pay.status === 'authorized') pay = razorpayApi_(keys, 'post', '/payments/' + encodeURIComponent(paymentId) + '/capture', { amount: pay.amount, currency: pay.currency });
+  if (pay.status !== 'captured') return { ok: false, code: 'NOT_PAID', error: "This payment hasn't gone through. Please try again." };
+
+  var paid = Number(pay.amount) / 100;
+  var method = (keys.test ? 'Razorpay (test)' : 'Razorpay') + (pay.method ? ' · ' + String(pay.method).toUpperCase() : '');
+  var upiRef = pay.acquirer_data && (pay.acquirer_data.rrn || pay.acquirer_data.upi_transaction_id);
+  var outcome = withLock(function () {
+    var now = Date.now();
+    var rows = readBookings();
+    var row = findBooking_(rows, bookingId);
+    if (!row) return { ok: false, code: 'NOT_FOUND', error: PAYMENT_HELP };
+    var b = row.b;
+    if (String(b.rzpPaymentId) === paymentId) return { ok: true, booking: b, again: true };
+    var notes = [];
+    if (keys.test) notes.push('Razorpay TEST payment (no real money). Delete this row when you have finished testing.');
+    // Paid twice (two tabs, or paid by UPI and verified by hand first): keep the first, flag the second for a refund.
+    if (b.status === STATUS.VERIFIED) {
+      var dup = 'Second payment received: ' + paymentId + ' (' + rupees(paid) + '). Refund it from the Razorpay dashboard.';
+      updateBooking_(row.rowIndex, { 'Admin Notes': appendNote_(b.adminNotes, notes.concat([dup]).join('\n')) });
+      return { ok: true, booking: findBooking_(readBookings(), bookingId).b, again: true, duplicate: dup };
+    }
+    var fields = { 'Payment Method': method, 'Razorpay Order ID': orderId, 'Razorpay Payment ID': paymentId };
+    if (upiRef && !b.utr) fields['UPI Transaction ID'] = String(upiRef);
+    // Paid after the hold ran out: keep the booking only if the places are still free; otherwise it needs a refund.
+    if (!(b.status === STATUS.AWAITING && holdIsLive(b, now))) {
+      expireHolds_(rows, now);
+      var allSlots = readSlots();
+      var slot = allSlots.filter(function (s) { return s.id === b.slotId; })[0];
+      var others = rows.filter(function (r) { return String(r.b.bookingId) !== bookingId; }).map(function (r) { return r.b; });
+      var used = slot ? countUsage(others, allSlots, now)[slot.id].total : Infinity;
+      if (!slot || used + Number(b.children) > slot.capacity) {
+        fields['Status'] = STATUS.REJECTED;
+        fields['Payment Status'] = PAYMENT.PENDING;
+        fields['Verified Amount'] = paid;
+        fields['Rejection Reason'] = 'Slot full after hold expired — refund due';
+        if (notes.length) fields['Admin Notes'] = appendNote_(b.adminNotes, notes.join('\n'));
+        updateBooking_(row.rowIndex, fields);
+        return { ok: false, alertFor: findBooking_(readBookings(), bookingId).b, code: 'FULL_AFTER_EXPIRY', error: 'Sorry, your 20-minute hold ran out and ' + (slot ? slot.label : 'the slot') + ' filled up before your payment came through. We will refund you in full. We will contact you at ' + (b.email || 'your email') + '.' };
+      }
+    }
+    if (Math.abs(paid - Number(b.expectedTotal)) > 0.5) notes.push('Paid ' + rupees(paid) + ' online; the booking total is ' + rupees(b.expectedTotal) + '.');
+    fields['Status'] = STATUS.VERIFIED;
+    fields['Payment Status'] = PAYMENT.VERIFIED;
+    fields['Verified Amount'] = paid;
+    fields['Verified At'] = new Date(now);
+    fields['Rejection Reason'] = '';
+    if (notes.length) fields['Admin Notes'] = appendNote_(b.adminNotes, notes.join('\n'));
+    updateBooking_(row.rowIndex, fields);
+    return { ok: true, booking: findBooking_(readBookings(), bookingId).b };
+  });
+
+  if (outcome.alertFor) {
+    try { sendBookingAlert_(outcome.alertFor, true); } catch (err) { console.error('Refund alert failed: ' + err); }
+    delete outcome.alertFor;
+  }
+  if (!outcome.ok) return outcome;
+  var b = outcome.booking;
+  if (outcome.duplicate) { try { sendBookingAlert_(b, false, outcome.duplicate); } catch (err) { console.error('Booking alert failed: ' + err); } }
+  if (!outcome.again) {
+    // The confirmation (with the entry QR) goes out now, so the parent has it even if they close the page before adding names.
+    var row = findBooking_(readBookings(), bookingId);
+    if (b.email && !b.confirmationEmailSentAt) {
+      try {
+        sendConfirmationEmail_(b);
+        updateBooking_(row.rowIndex, { 'Confirmation Email Sent At': new Date() });
+      } catch (err) {
+        console.error('Confirmation email failed: ' + err);
+        updateBooking_(row.rowIndex, { 'Admin Notes': appendNote_(b.adminNotes, 'Confirmation email failed: ' + err) });
+      }
+    }
+    try { sendBookingAlert_(b, false); } catch (err) { console.error('Booking alert failed: ' + err); }
+  }
+  return publicResult_(findBooking_(readBookings(), bookingId).b);
+}
+
+/**
+ * Timer job: catches payments the booking page never reported (the parent closed the tab, or lost signal right after
+ * paying). Looks at recent unpaid holds that have a Razorpay order and confirms any that were paid.
+ */
+function reconcileRazorpay_() {
+  var keys = razorpayKeys_();
+  if (!keys) return 0;
+  var now = Date.now(), checked = 0, confirmed = 0;
+  readBookings().forEach(function (r) {
+    var b = r.b;
+    if (!b.rzpOrderId || b.rzpPaymentId || checked >= 25) return;
+    if (b.status !== STATUS.AWAITING && b.status !== STATUS.ABANDONED) return;
+    if (!(new Date(b.holdExpiresAt).getTime() > now - 6 * 3600000)) return; // holds from the last 6 hours
+    checked++;
+    try {
+      var list = razorpayApi_(keys, 'get', '/orders/' + encodeURIComponent(b.rzpOrderId) + '/payments');
+      var pay = (list.items || []).filter(function (x) { return x.status === 'captured' || x.status === 'authorized'; })[0];
+      if (pay && confirmRazorpayPayment_(keys, String(b.bookingId), String(b.rzpOrderId), pay.id).ok) confirmed++;
+    } catch (err) {
+      console.error('Could not check the Razorpay order for ' + b.bookingId + ': ' + err);
+    }
+  });
+  return confirmed;
+}
+
+/** Run once from the editor after adding the two Script properties: checks the keys work (and asks for permission to reach Razorpay). */
+function connectRazorpay() {
+  var keys = razorpayKeys_();
+  if (!keys) { console.log('Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET under Project Settings → Script properties first.'); return; }
+  razorpayApi_(keys, 'get', '/orders?count=1');
+  console.log('Razorpay keys work. ' + (keys.test
+    ? 'TEST mode: only ' + CONFIG.SITE_URL + '/book.html?pay=razorpay uses Razorpay (test payments, no real money). Everyone else still sees the UPI QR.'
+    : 'LIVE mode: every booking now pays with Razorpay.'));
+}
+
+/* ------------------------------------------------------------------ */
 /* Sheet access                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -665,7 +883,8 @@ var KEY_BY_HEADER = {
   'Screenshot Check Note': 'screenshotCheckNote', 'Status': 'status', 'Payment Status': 'paymentStatus', 'Verified Amount': 'verifiedAmount',
   'Verified At': 'verifiedAt', 'Hold Expires At': 'holdExpiresAt', 'Submitted At': 'submittedAt',
   'Pending Email Sent At': 'pendingEmailSentAt', 'Confirmation Email Sent At': 'confirmationEmailSentAt',
-  'Rejection Reason': 'rejectionReason', 'Admin Notes': 'adminNotes', 'Rejection Email Sent At': 'rejectionEmailSentAt', 'Checked In At': 'checkedInAt'
+  'Rejection Reason': 'rejectionReason', 'Admin Notes': 'adminNotes', 'Rejection Email Sent At': 'rejectionEmailSentAt', 'Checked In At': 'checkedInAt',
+  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId'
 };
 
 function spreadsheet_() {
@@ -724,15 +943,27 @@ function findBooking_(rows, bookingId) {
   return null;
 }
 
+/** The Bookings header row. Columns added in a newer version (e.g. the Razorpay ones) are added at the end the first time they're written, so setup() needn't be run again. */
+function bookingHead_(sh, fields) {
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  Object.keys(fields).forEach(function (h) {
+    if (head.indexOf(h) < 0 && BOOKING_HEADERS.indexOf(h) >= 0) {
+      sh.getRange(1, head.length + 1).setValue(h).setFontWeight('bold').setBackground('#F1ECFA');
+      head.push(h);
+    }
+  });
+  return head;
+}
+
 function appendBooking_(record) {
   var sh = sheet_('Bookings');
-  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var head = bookingHead_(sh, record);
   sh.appendRow(head.map(function (h) { return record[h] === undefined ? '' : record[h]; }));
 }
 
 function updateBooking_(rowIndex, fields) {
   var sh = sheet_('Bookings');
-  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var head = bookingHead_(sh, fields);
   Object.keys(fields).forEach(function (h) {
     var c = head.indexOf(h);
     if (c >= 0) sh.getRange(rowIndex, c + 1).setValue(fields[h]);
@@ -840,36 +1071,45 @@ function sendRejectionEmail_(b) {
 }
 
 /** The alert to Lil' Hoppers for each booking submitted: who, what, the total, and links to check the payment. */
-function sendBookingAlert_(b, refund) {
+function sendBookingAlert_(b, refund, problem) {
   if (!CONFIG.ALERT_EMAIL) return;
   // Parents' emails matter more: Gmail lets a script email about 100 people a day, so alerts stop first.
   if (MailApp.getRemainingDailyQuota() < 25) { console.warn('Booking alert skipped to save email quota for parents.'); return; }
   var a = storedAmounts_(b);
   var kids = a.children + (a.children === 1 ? ' kid' : ' kids');
   var phone = String(b.phone || '').replace(/\D/g, '');
-  var subject = refund
+  var online = !!b.rzpPaymentId;
+  var test = /test/i.test(String(b.paymentMethod || ''));
+  var subject = (test ? '[TEST] ' : '') + (refund
     ? 'Refund needed: ' + b.bookingId + ' paid after ' + b.slotTime + ' filled up (' + rupees(a.total) + ')'
-    : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total);
+    : problem ? 'Check booking ' + b.bookingId + ': paid twice'
+    : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total) + (online ? ' · paid online' : ''));
   var row = function (k, v) { return '<tr><td style="padding:5px 12px 5px 0;color:#5E5470;vertical-align:top">' + k + '</td><td style="padding:5px 0">' + v + '</td></tr>'; };
   var extras = [];
   if (a.extraParent) extras.push('extra parent');
   if (a.giftQty) extras.push(a.giftQty + (a.giftQty === 1 ? ' Santa gift' : ' Santa gifts'));
   var html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#2A1D45;max-width:560px">' +
     (refund
-      ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>This parent paid after their 20-minute hold ran out, and the slot is now full.</strong> The booking is saved as Rejected. Please refund them, or raise the slot\'s capacity and verify it.</p>'
+      ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>This parent paid after their 20-minute hold ran out, and the slot is now full.</strong> The booking is saved as Rejected. Please refund them' + (online ? ' (Razorpay dashboard → Payments → ' + escapeHtml_(b.rzpPaymentId) + ' → Refund)' : '') + ', or raise the slot\'s capacity and verify it.</p>'
+      : problem
+      ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>' + escapeHtml_(problem) + '</strong></p>'
+      : online
+      ? '<p style="padding:12px 14px;background:#E3F5E9;border-radius:10px;color:#1D6B3A"><strong>Paid online' + (test ? ' (TEST payment, no real money)' : '') + '.</strong> Confirmed automatically, so there is nothing to check. The parent has their confirmation with the entry QR' + (b.childNames ? '' : ', and is adding the names on the booking page now') + '.</p>'
       : b.status === STATUS.VERIFIED
       ? '<p style="padding:12px 14px;background:#E3F5E9;border-radius:10px;color:#1D6B3A"><strong>Already verified.</strong> You marked this payment Verified before the parent sent their details. Their confirmation with the entry QR has been emailed.</p>'
       : '<p style="padding:12px 14px;background:#FFF6D1;border-radius:10px;color:#5B4A00"><strong>Payment to check.</strong> Match the screenshot with your UPI app, then verify it on the admin page or pick <em>Verified</em> in the sheet. The parent already has the "payment being checked" email.</p>') +
     '<table style="border-collapse:collapse">' +
     row('Booking', '<strong>' + escapeHtml_(b.bookingId) + '</strong>') +
     row('Slot', escapeHtml_(b.slotTime)) +
-    row('Parent', escapeHtml_(b.parentName)) +
+    row('Parent', escapeHtml_(b.parentName || '—')) +
     row('Phone', escapeHtml_(b.phone) + (phone.length === 10 ? ' · <a href="https://wa.me/91' + phone + '">WhatsApp</a>' : '')) +
     row('Email', '<a href="mailto:' + escapeHtml_(b.email) + '">' + escapeHtml_(b.email) + '</a>') +
-    row('Children', escapeHtml_(kids + ': ' + b.childNames)) +
+    row('Children', escapeHtml_(kids + (b.childNames ? ': ' + b.childNames : ''))) +
     row('Add-ons', escapeHtml_(extras.length ? extras.join(', ') : 'none')) +
     row('Total', '<strong>' + rupees(a.total) + '</strong>' + (a.couponCode ? ' (' + escapeHtml_(a.couponCode) + ')' : '')) +
-    row('Screenshot check', escapeHtml_([b.screenshotCheck, b.screenshotShows].filter(function (x) { return x; }).join(' · ') || 'none')) +
+    (online
+      ? row('Payment', escapeHtml_([b.paymentMethod, b.rzpPaymentId, b.utr ? 'UPI ref ' + b.utr : ''].filter(function (x) { return x; }).join(' · ')))
+      : row('Screenshot check', escapeHtml_([b.screenshotCheck, b.screenshotShows].filter(function (x) { return x; }).join(' · ') || 'none'))) +
     '</table><p>' +
     (b.screenshotUrl ? '<a href="' + escapeHtml_(b.screenshotUrl) + '">Payment screenshot</a> · ' : '') +
     '<a href="' + CONFIG.SITE_URL + '/admin">Admin page</a> · ' +
@@ -1067,8 +1307,9 @@ function onBookingEdit(e) {
   });
 }
 
-/** Timer job: releases places held by people who never finished paying. */
+/** Timer job: confirms online payments the page missed, then releases places held by people who never finished paying. */
 function expireHoldsJob() {
+  try { reconcileRazorpay_(); } catch (err) { console.error('Razorpay check failed: ' + err); }
   withLock(function () {
     expireHolds_(readBookings(), Date.now());
     return { ok: true };

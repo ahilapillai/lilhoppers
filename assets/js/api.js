@@ -105,13 +105,34 @@
       db.bookings.push(b);
       out = { ok: true, bookingId: id, slot: { id: slot.id, label: slot.label, time: slot.time }, amounts: a, holdExpiresAt: b.holdExpiresAt,
         upi: { id: cfg.UPI_ID, payee: cfg.UPI_PAYEE, uri: P.upiUri(cfg.UPI_ID, cfg.UPI_PAYEE, a.total, id) } };
+      // book.html?pay=razorpay: a stand-in Razorpay order (demoCheckout below plays the payment window).
+      if (p.pay === 'razorpay') {
+        b.paymentMethod = 'Razorpay (demo)'; b.rzpOrderId = 'order_DEMO' + Math.floor(100000 + Math.random() * 900000);
+        out.razorpay = { keyId: 'rzp_test_demo', orderId: b.rzpOrderId, amount: a.total * 100, currency: 'INR', test: true };
+      }
     } else if (p.action === 'cancelHold') {
       var c = find(db, p.bookingId); if (c && c.status === 'Awaiting Payment') c.status = 'Abandoned';
       out = { ok: true };
+    } else if (p.action === 'verifyPayment') {
+      // Same steps as apiVerifyPayment() in Code.gs, with 'demo' standing in for Razorpay's signature.
+      var vp = find(db, p.bookingId);
+      if (!vp || !p.razorpay_order_id || !p.razorpay_payment_id || !p.razorpay_signature) return { ok: false, code: 'MISSING_FIELDS', error: 'Payment details are missing.' };
+      if (p.razorpay_signature !== 'demo' || p.razorpay_order_id !== vp.rzpOrderId) return { ok: false, code: 'BAD_SIGNATURE', error: "We couldn't confirm this payment. If money left your account, WhatsApp us on +91 96864 53295 with your booking ID and we'll sort it out." };
+      if (vp.rzpPaymentId !== p.razorpay_payment_id) {
+        vp.status = 'Verified'; vp.paymentStatus = 'Verified'; vp.verifiedAmount = vp.expectedTotal; vp.verifiedAt = new Date(now).toISOString();
+        vp.rzpPaymentId = p.razorpay_payment_id; vp.paymentMethod = 'Razorpay (demo) · UPI';
+      }
+      out = { ok: true, bookingId: vp.bookingId, status: vp.status, paymentStatus: vp.paymentStatus, slot: { id: vp.slotId, time: vp.slotTime },
+        amounts: P.computeAmounts(cfg.PRICES, vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
     } else if (p.action === 'submitBooking') {
       var s = find(db, p.bookingId);
       if (!s) return { ok: false, code: 'NOT_FOUND', error: 'We could not find this booking. Please start again.' };
-      if (!(p.screenshot && p.screenshot.data)) return { ok: false, code: 'NO_PROOF', error: 'Upload the screenshot of your payment.' };
+      if (s.rzpPaymentId && s.status === 'Verified' && !s.submittedAt) {
+        // Paid online: just the names.
+        s.parentName = p.parentName; s.childNames = (p.childNames || []).join(', '); s.submittedAt = new Date(now).toISOString();
+      } else if (s.rzpPaymentId) {
+        // already saved
+      } else if (!(p.screenshot && p.screenshot.data)) return { ok: false, code: 'NO_PROOF', error: 'Upload the screenshot of your payment.' };
       if (p.screenshot && p.screenshot.data && p.screenshotCheck && p.screenshotCheck.status === 'fail') return { ok: false, code: 'SCREENSHOT_MISMATCH', error: "This doesn't look like a payment to Lil' Hoppers. Please upload the screenshot of the payment you just made." };
       if (s.status === 'Awaiting Payment' || s.status === 'Abandoned') {
         s.parentName = p.parentName; s.email = p.email; s.phone = String(p.phone).replace(/\D/g, '').slice(-10);
@@ -172,5 +193,25 @@
     return out;
   }
 
-  window.LH_API = { call: call, demo: demo };
+  /* Demo mode's stand-in for Razorpay's checkout: "pays" straight away. For tests, window.LH_DEMO_PAY = 'fail' or 'dismiss'. */
+  function DemoCheckout(opts) {
+    var events = {};
+    window.LH_DEMO_LAST_CHECKOUT = opts;
+    this.on = function (name, fn) { events[name] = fn; };
+    this.open = function () {
+      setTimeout(function () {
+        var mode = window.LH_DEMO_PAY || 'pay';
+        if (mode === 'dismiss') { if (opts.modal && opts.modal.ondismiss) opts.modal.ondismiss(); return; }
+        if (mode === 'fail') {
+          // Razorpay keeps its window open after a failure (to retry); then the parent closes it.
+          if (events['payment.failed']) events['payment.failed']({ error: { code: 'BAD_REQUEST_ERROR', reason: 'payment_failed', description: 'Demo: your bank declined the payment.' } });
+          if (opts.modal && opts.modal.ondismiss) opts.modal.ondismiss();
+          return;
+        }
+        opts.handler({ razorpay_payment_id: 'pay_DEMO' + Math.floor(100000 + Math.random() * 900000), razorpay_order_id: opts.order_id, razorpay_signature: 'demo' });
+      }, 300);
+    };
+  }
+
+  window.LH_API = { call: call, demo: demo, demoCheckout: DemoCheckout };
 })();

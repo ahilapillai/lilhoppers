@@ -1,4 +1,4 @@
-/* Booking flow: choose & pay (choices + UPI QR on one page) → details + proof → ticket. */
+/* Booking flow: choose & pay (choices + UPI QR, or Razorpay's checkout, on one page) → details (+ proof for UPI) → ticket. */
 (function () {
   var cfg = window.LH_CONFIG;
   var P = window.LH_PRICING;
@@ -15,7 +15,7 @@
   var state = {
     step: 'choose', slots: [], slotId: null, children: 1, extraParent: false,
     giftOn: false, giftQty: 1, giftTouched: false, photoOk: true, hold: null, holdStale: false, result: null, shot: null,
-    email: '', phone: ''
+    email: '', phone: '', pay: ''
   };
   try {
     var saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
@@ -23,13 +23,16 @@
     else if (saved) { state.email = saved.email || ''; state.phone = saved.phone || ''; } // keep the contact typed so far
   } catch (e) { /* ignore */ }
   state.email = state.email || ''; state.phone = state.phone || '';
+  // book.html?pay=razorpay tries online payment while Razorpay has test keys; ?pay=upi forces the QR. (Live keys: everyone pays online.)
+  var payParam = (location.search.match(/[?&]pay=(razorpay|upi)\b/) || [])[1];
+  if (payParam) state.pay = payParam;
 
   function persist() {
     try {
       sessionStorage.setItem(KEY, JSON.stringify({
         step: state.step, slotId: state.slotId, children: state.children, extraParent: state.extraParent,
         giftOn: state.giftOn, giftQty: state.giftQty, giftTouched: state.giftTouched, hold: state.hold, holdStale: state.holdStale, result: state.result,
-        email: state.email, phone: state.phone
+        email: state.email, phone: state.phone, pay: state.pay
       }));
     } catch (e) { /* private mode */ }
   }
@@ -92,6 +95,10 @@
   // A live hold is one the server is holding for the current choices. After a change that couldn't be
   // held (e.g. not enough places), the hold is "stale": the QR is hidden until they tap Pay again.
   function live() { return !!(state.hold && !state.holdStale); }
+  // Paying online: the hold came with a Razorpay order, so the panel shows a Pay button instead of the QR.
+  function online() { return live() && !!state.hold.razorpay; }
+  // Once Razorpay says it's paid (or while we confirm it), the choices can't change any more.
+  function locked() { return !!(state.hold && (state.hold.paid || state.hold.paying)); }
   function mySlot(id) { return live() && state.hold.slot.id === id; }
 
   function loadAvailability() {
@@ -195,6 +202,7 @@
 
   /* Any change to the choices. Once they're paying, the hold (and the QR) follows the change. */
   function changed(slotOnly) {
+    if (locked()) return;
     persist();
     if (slotOnly) renderSummary(); else renderChoose();
     if (live()) scheduleRehold();
@@ -282,20 +290,22 @@
     $('payPanel').classList.toggle('is-updating', on);
     $('payUpdating').hidden = !on;
     $('paid').disabled = on;
+    $('payOnline').disabled = on || payBusy;
+    if (online()) setPayStatus(on ? 'Updating your total…' : '');
   }
   function scheduleRehold() {
     setUpdating(true);
     clearTimeout(reholdTimer);
     reholdTimer = setTimeout(requestHold, 450);
   }
-  function requestHold() {
+  function requestHold(openAfter) {
     var err = $('chooseError');
     var seq = ++holdSeq;
     var first = !live();
     if (first) $('toPay').disabled = true;
     API.call('createHold', {
       slotId: state.slotId, children: state.children, extraParent: state.extraParent, giftQty: giftQty(),
-      email: state.email, phone: state.phone,
+      email: state.email, phone: state.phone, pay: state.pay || undefined,
       previousBookingId: state.hold ? state.hold.bookingId : undefined
     }).then(function (res) {
       if (seq !== holdSeq) return; // a newer change has been sent since
@@ -311,6 +321,7 @@
         showError(err, res.error);
         return;
       }
+      res.contact = state.email + '|' + state.phone; // what the booking was saved with (the confirmation email goes there)
       state.hold = res;
       state.holdStale = false;
       state.result = null;
@@ -321,6 +332,8 @@
       persist();
       renderSummary();
       if (first) $('payPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      // Paying online: Razorpay's payment window opens straight away after "Pay".
+      if (res.razorpay && (first || openAfter)) openCheckout();
     });
   }
 
@@ -341,6 +354,12 @@
     if (!on) { clearInterval(timer); shownUri = null; return; }
     var h = state.hold;
     fill('bookingId', h.bookingId);
+    $('payPanel').classList.toggle('is-online', online());
+    if (online()) {
+      $('payOnlineAmount').textContent = P.rupees(h.amounts.total);
+      if (shownUri !== h.razorpay.orderId) { shownUri = h.razorpay.orderId; startCountdown(); }
+      return;
+    }
     $('upiId').textContent = h.upi.id;
     $('qr').dataset.uri = h.upi.uri;
     $('payTotalNote').textContent = P.rupees(h.amounts.total);
@@ -367,7 +386,7 @@
       var m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
       $('countdown').textContent = m + ':' + (s < 10 ? '0' : '') + s;
       $('holdExpired').hidden = left > 0;
-      if (left <= 0) { clearInterval(timer); T.once('hold_expired'); }
+      if (left <= 0) { clearInterval(timer); T.once('hold_expired'); $('payOnline').disabled = true; }
     }
     tick();
     timer = setInterval(tick, 1000);
@@ -420,6 +439,134 @@
     T.track('add_payment_info', T.order(state.hold.amounts, { payment_type: 'UPI' }));
     go('details');
   });
+
+  /* ---------------- paying online (Razorpay Standard Checkout) ---------------- */
+  var payBusy = false; // the payment window is opening, open, or we're confirming the payment
+  var PAY_HELP = "We couldn't confirm this payment. If money left your account, WhatsApp us on +91 96864 53295 with your booking ID and we'll sort it out.";
+  function setPayStatus(msg, isError, retry) {
+    var el = $('payStatus');
+    el.textContent = msg || '';
+    el.hidden = !msg;
+    el.classList.toggle('is-error', !!isError);
+    if (retry) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'bk-link bk-link-inline'; b.textContent = ' Try again';
+      b.addEventListener('click', retry);
+      el.appendChild(b);
+    }
+  }
+  function setBusy(on) { payBusy = on; $('payOnline').disabled = on; }
+
+  var checkoutLoading = null;
+  function loadCheckout() {
+    if (window.Razorpay) return Promise.resolve();
+    if (API.demo) { window.Razorpay = API.demoCheckout; return Promise.resolve(); } // demo mode: a stand-in that "pays" at once
+    if (!checkoutLoading) {
+      checkoutLoading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        s.onload = function () { if (window.Razorpay) resolve(); else reject(); };
+        s.onerror = function () { checkoutLoading = null; s.remove(); reject(); };
+        document.head.appendChild(s);
+      });
+    }
+    return checkoutLoading;
+  }
+
+  function openCheckout() {
+    var h = state.hold;
+    if (!online() || payBusy || locked()) return;
+    // Contact changed since the hold was made: save it first (the confirmation email goes to the saved one).
+    if (h.contact !== state.email + '|' + state.phone) { setUpdating(true); requestHold(true); return; }
+    var left = Math.floor((new Date(h.holdExpiresAt).getTime() - Date.now()) / 1000);
+    if (left < 30) { setPayStatus('Your hold is about to run out. Please start again.', true); return; }
+    setBusy(true);
+    setPayStatus('Opening the secure payment window…');
+    T.track('add_payment_info', T.order(h.amounts, { payment_type: 'Razorpay' }));
+    loadCheckout().then(function () {
+      if (state.hold !== h) { setBusy(false); setPayStatus(''); return; } // changed while loading
+      var rzp = new window.Razorpay({
+        key: h.razorpay.keyId,
+        order_id: h.razorpay.orderId,
+        amount: h.razorpay.amount,
+        currency: h.razorpay.currency,
+        name: "Lil' Hoppers",
+        description: 'Christmas Carnival · ' + h.slot.time + ' · ' + h.bookingId,
+        image: new URL('assets/img/apple-touch-icon.png', location.href).href,
+        prefill: { email: state.email, contact: '+91' + state.phone },
+        notes: { booking_id: h.bookingId },
+        theme: { color: '#4E2F92' },
+        timeout: left, // the window closes when the hold runs out
+        retry: { enabled: true },
+        modal: {
+          confirm_close: true,
+          ondismiss: function () {
+            if (h.paying) return;
+            setBusy(false);
+            if (!$('payStatus').classList.contains('is-error')) setPayStatus(''); // keep "the payment failed" showing
+            T.track('payment_dismissed');
+          }
+        },
+        handler: function (resp) { confirmPayment(resp); }
+      });
+      rzp.on('payment.failed', function (r) {
+        var e = (r && r.error) || {};
+        T.track('booking_error', { step: 'payment', reason: e.reason || e.code || 'failed' });
+        setPayStatus((e.description ? e.description + ' ' : 'The payment failed. ') + 'You can try again, or use another UPI app or card.', true);
+      });
+      setPayStatus('');
+      rzp.open();
+    }, function () {
+      // Razorpay didn't load (blocked or offline): this booking can still be paid with the UPI QR.
+      T.track('booking_error', { step: 'payment', reason: 'checkout_load_failed' });
+      setBusy(false);
+      setPayStatus('');
+      h.razorpay = null;
+      persist();
+      renderPayPanel();
+      showError($('chooseError'), "Online payment didn't load, so please pay by UPI with the QR below.");
+    });
+  }
+  $('payOnline').addEventListener('click', function () {
+    if (needContact()) return;
+    if (needConsent()) return;
+    openCheckout();
+  });
+
+  /* Razorpay says it's paid: check it with the booking system (signature + payment), then on to the names. */
+  function confirmPayment(resp, tries) {
+    tries = tries || 0;
+    var h = state.hold;
+    h.paying = { razorpay_payment_id: resp.razorpay_payment_id, razorpay_order_id: resp.razorpay_order_id, razorpay_signature: resp.razorpay_signature };
+    persist();
+    setBusy(true);
+    setPayStatus('Payment received. Confirming your booking…');
+    API.call('verifyPayment', Object.assign({ bookingId: h.bookingId }, h.paying)).then(function (res) {
+      if (res.ok) {
+        h.paid = { paymentId: res.paymentId || h.paying.razorpay_payment_id, status: res.status };
+        delete h.paying;
+        clearInterval(timer);
+        T.track('purchase', T.order(res.amounts, { transaction_id: res.bookingId, payment_type: 'Razorpay' }));
+        persist();
+        setBusy(false);
+        setPayStatus('');
+        go('details');
+        return;
+      }
+      var flaky = res.code === 'NETWORK' || res.code === 'BUSY' || res.code === 'SERVER_ERROR';
+      if (flaky && tries < 3) { setTimeout(function () { confirmPayment(resp, tries + 1); }, 2000 * (tries + 1)); return; }
+      T.track('booking_error', { step: 'payment', reason: res.code || 'error' });
+      if (flaky) {
+        // Paid, but the booking system can't be reached right now. It checks Razorpay every 10 minutes and emails the confirmation.
+        setPayStatus('Your payment went through, but we couldn\'t reach the booking system. Your confirmation email will come within 15 minutes, or', true, function () { confirmPayment(resp); });
+        return;
+      }
+      delete h.paying;
+      persist();
+      setBusy(false);
+      setPayStatus(res.error || PAY_HELP, true);
+    });
+  }
+
   $('changeBooking').addEventListener('click', function () {
     T.track('start_again');
     if (state.hold) API.call('cancelHold', { bookingId: state.hold.bookingId });
@@ -434,6 +581,13 @@
   function renderDetails() {
     var h = state.hold;
     if (!h) return go('choose');
+    // Paid online: the payment is confirmed, so no screenshot and no going back to pay.
+    var paid = !!h.paid;
+    $('proofSection').hidden = paid;
+    $('backToPay').hidden = paid;
+    $('detailsSub').textContent = paid
+      ? "Payment received and your booking is confirmed! Your confirmation email is on its way. Add the names for the ticket."
+      : 'Upload your payment screenshot, so that we can confirm your booking.';
     fill('total', P.rupees(h.amounts.total));
     fill('slotTime', h.slot.time);
     fill('admit', admitLabel(h.amounts.children, h.amounts.extraParent));
@@ -538,6 +692,7 @@
     document.querySelectorAll('#detailsForm [aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
     if (name.length < 2) return bad('parentName', "Add the parent's name.");
     for (var i = 0; i < kids.length; i++) if (!kids[i]) return bad('child' + i, kids.length === 1 ? "Add your child's name." : "Add each child's name.");
+    if (state.hold && state.hold.paid) return { parentName: name, email: state.email, phone: state.phone, childNames: kids };
     if (contactProblem()) { invalid = 'contact'; return 'Add your email and phone number: tap "Back to payment" to fill them in.'; }
     if (!state.shot) { $('uploadBox').classList.add('is-missing'); return bad('shot', 'Upload the screenshot of your payment.'); }
     if (state.shot && state.shot.check && state.shot.check.status === 'checking') { invalid = 'screenshot_checking'; return "Hold on, we're still checking your screenshot."; }
@@ -558,8 +713,9 @@
     btn.disabled = true;
     btn.firstChild.textContent = 'Sending… ';
     showError(err, '');
+    var paid = state.hold.paid;
     var payload = Object.assign({ bookingId: state.hold.bookingId }, v);
-    if (state.shot) {
+    if (state.shot && !paid) {
       payload.screenshot = { name: state.shot.name, mimeType: state.shot.mimeType, data: state.shot.data };
       var c = state.shot.check || {};
       payload.screenshotCheck = { status: c.status, shows: c.shows || '', summary: c.summary || '', minutesOff: c.minutesOff, checkedAt: c.checkedAt };
@@ -568,13 +724,13 @@
       btn.disabled = false;
       btn.firstChild.textContent = 'Get my ticket';
       if (!res.ok) { showError(err, res.error); T.track('booking_error', { step: 'submit', reason: res.code || 'error' }); return; }
-      // Booking received (payment still to be verified by an admin).
-      T.track('purchase', T.order(res.amounts, { transaction_id: res.bookingId }));
+      // Booking received (payment still to be verified by an admin). Paid online: 'purchase' was sent when the payment came in.
+      if (!paid) T.track('purchase', T.order(res.amounts, { transaction_id: res.bookingId }));
       state.result = {
         bookingId: res.bookingId, amounts: res.amounts, slotTime: state.hold.slot.time,
         parentName: v.parentName, childNames: v.childNames.join(', '),
         phone: '+91 ' + v.phone.slice(0, 5) + ' ' + v.phone.slice(5),
-        paymentRef: 'Screenshot uploaded',
+        paymentRef: paid ? 'Paid online' : 'Screenshot uploaded',
         verified: res.status === 'Verified'
       };
       clearInterval(timer);
@@ -615,8 +771,10 @@
   });
 
   /* ---------------- start ---------------- */
-  var start = state.result ? 'done' : (live() && state.step === 'details' ? 'details' : 'choose');
+  var start = state.result ? 'done' : (state.hold && state.hold.paid) || (live() && state.step === 'details') ? 'details' : 'choose';
   go(start, { quiet: true });
+  // Reloaded while a payment was being confirmed: confirm it again.
+  if (start === 'choose' && state.hold && state.hold.paying) confirmPayment(state.hold.paying);
   if (start === 'choose') loadAvailability();
   else API.call('availability').then(function (res) { if (res.ok) state.slots = res.slots; });
 })();

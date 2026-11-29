@@ -444,6 +444,7 @@ with sync_playwright() as p:
     rp = rc.new_page(); rerr = []
     rp.on('pageerror', lambda e: rerr.append(str(e)))
     rp.goto(BASE + '/book.html?pay=razorpay'); rp.wait_for_selector('.bk-slot')
+    check(rp.locator('.bk-steps').is_hidden(), 'razorpay: paying online, the page has no 1-2-3 steps bar')
     rp.evaluate("window.LH_DEMO_PAY = 'dismiss'")
     rp.click('.bk-slot >> nth=0'); rp.fill('#email', 'asha@example.com'); rp.fill('#phone', '98450 11111')
     rp.click('#toPay')
@@ -465,19 +466,18 @@ with sync_playwright() as p:
     check(rp.evaluate("window.LH_DEMO_LAST_CHECKOUT.order_id") != first_order and rp.evaluate("window.LH_DEMO_LAST_CHECKOUT.amount") == 163700, 'razorpay: a change of kids makes a new order (₹1,637)')
     check('declined' in rp.inner_text('#payStatus') and 'try again' in rp.inner_text('#payStatus'), 'razorpay: a failed payment says so and offers a retry (%s)' % rp.inner_text('#payStatus'))
     rp.evaluate("window.LH_DEMO_PAY = 'pay'"); rp.click('#payOnline')
-    rp.wait_for_selector('#step-details:not([hidden])', timeout=8000)
-    check(not rp.locator('#proofSection').is_visible() and not rp.locator('#backToPay').is_visible(), 'razorpay: paid, so the details step has no screenshot upload and no "Back to payment"')
-    check('booking is confirmed' in rp.inner_text('#detailsSub'), 'razorpay: details step says the payment is in and the booking confirmed')
-    rp.screenshot(path=f'{OUT}/razorpay-details-mobile.png', full_page=True)
-    # a reload keeps them on the names step (the payment is done)
-    rp.reload(); rp.wait_for_selector('#step-details:not([hidden])', timeout=5000)
-    check(rp.locator('#childFields input').count() == 2, 'razorpay: a reload after paying stays on the names step')
-    rp.fill('#parentName', 'Asha Rao'); rp.fill('#child0', 'Kavi'); rp.fill('#child1', 'Ira')
-    rp.click('#submitDetails'); rp.wait_for_selector('#step-done:not([hidden])', timeout=5000)
-    check(rp.inner_text('#doneStatusText') == 'Confirmed' and 'Paid online' in rp.inner_text('#step-done'), 'razorpay: the ticket says Confirmed, Paid online')
-    rp.screenshot(path=f'{OUT}/razorpay-done-mobile.png', full_page=True)
-    db = rp.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.parentName === 'Asha Rao')[0]")
-    check(db['status'] == 'Verified' and db['rzpPaymentId'].startswith('pay_DEMO') and db['childNames'] == 'Kavi, Ira' and db['expectedTotal'] == 1637, 'razorpay: saved as Verified with the payment ID and the names')
+    rp.wait_for_selector('#step-paid:not([hidden])', timeout=8000)
+    paid_txt = rp.inner_text('#step-paid')
+    check("We've received your payment" in paid_txt and 'asha@example.com' in paid_txt and 'See you at the carnival' in paid_txt,
+          'razorpay: after paying, one screen: "We\'ve received your payment", the email the confirmation goes to, "See you at the carnival"')
+    check('LH-' in paid_txt and '₹1,637' in paid_txt and '2 kids + 2 parents' in paid_txt and '2:00 – 3:30 PM' in paid_txt, 'razorpay: with the booking ID, slot, tickets and amount paid')
+    check(rp.locator('#step-details').is_hidden() and rp.locator('#step-done').is_hidden() and rp.locator('.bk-steps').is_hidden(),
+          'razorpay: no names step, no ticket step, no 1-2-3 bar')
+    rp.screenshot(path=f'{OUT}/razorpay-paid-mobile.png', full_page=True)
+    rp.reload(); rp.wait_for_selector('#step-paid:not([hidden])', timeout=5000)
+    check('received your payment' in rp.inner_text('#step-paid'), 'razorpay: a reload stays on "payment received"')
+    db = rp.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.email === 'asha@example.com').pop()")
+    check(db['status'] == 'Verified' and db['rzpPaymentId'].startswith('pay_DEMO') and db['expectedTotal'] == 1637, 'razorpay: saved as Verified with the payment ID')
     # admin shows it as paid online
     adp = rc.new_page(); adp.goto(BASE + '/admin.html'); adp.fill('#passcode', 'demo'); adp.click('#login button'); adp.wait_for_selector('#dash:not([hidden])')
     check('Paid online' in adp.inner_text('#rows') and db['rzpPaymentId'] in adp.inner_text('#rows'), 'admin: an online payment shows "Paid online" and its payment ID')
@@ -488,6 +488,33 @@ with sync_playwright() as p:
     q.wait_for_function("document.querySelector('#qr svg')", timeout=5000)
     check(q.locator('#qr').is_visible() and not q.locator('#payOnline').is_visible(), 'razorpay: without ?pay=razorpay the QR is shown as before')
     check(not rerr, 'razorpay: no script errors ' + str(rerr[:2]))
+
+    # ---------- slots show straight away; the backend's answer (seconds later) fills in "Sold Out" ----------
+    import json as _json
+    sc = rb.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    sp = sc.new_page(); held = []
+    def live_config(route):
+        resp = route.fetch()
+        route.fulfill(response=resp, body=resp.text().replace("API_URL: ''", "API_URL: 'https://api.test/exec'"))
+    sp.route('**/assets/js/config.js', live_config)
+    sp.route('https://api.test/**', lambda route: held.append(route))  # the backend "takes its time"
+    sp.goto(BASE + '/book.html'); sp.wait_for_selector('.bk-slot')
+    check(sp.locator('.bk-slot').count() == 3 and 'Loading' not in sp.inner_text('#slotList') and len(held) == 1,
+          'slots: the three slots show before the backend answers')
+    check('2:00 PM – 3:30 PM' in sp.inner_text('#slotList').replace('2:00 – 3:30 PM', '2:00 PM – 3:30 PM') or '2:00 – 3:30 PM' in sp.inner_text('#slotList'), 'slots: with their times')
+    held.pop().fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=_json.dumps({
+        'ok': True, 'prices': None, 'maxChildren': 10, 'holdMinutes': 20,
+        'slots': [{'id': 'S1', 'label': 'Slot 1', 'time': '2:00 PM – 3:30 PM', 'soldOut': False},
+                  {'id': 'S2', 'label': 'Slot 2', 'time': '4:00 PM – 5:30 PM', 'soldOut': True},
+                  {'id': 'S3', 'label': 'Slot 3', 'time': '6:00 PM – 7:30 PM', 'soldOut': False}]}))
+    sp.wait_for_selector('.bk-slot.is-sold', timeout=5000)
+    check(sp.locator('.bk-slot.is-sold').count() == 1 and 'sold out' in sp.inner_text('.bk-slot >> nth=1').lower(), 'slots: the answer marks Slot 2 Sold Out')
+    # next visit: the saved answer shows Sold Out at once; if the backend can't be reached, the slots stay (no error)
+    sp.unroute('https://api.test/**'); sp.route('https://api.test/**', lambda route: route.abort())
+    sp.reload(); sp.wait_for_selector('.bk-slot')
+    check(sp.locator('.bk-slot.is-sold').count() == 1, 'slots: a return visit shows the saved Sold Out straight away')
+    sp.wait_for_timeout(500)
+    check(sp.locator('.bk-slot').count() == 3 and not sp.locator('#slotList .bk-error').count(), 'slots: backend unreachable, the slots stay and no error shows')
     rb.close()
 
     # ---------- analytics: GA4 funnel events + session recordings ----------

@@ -243,3 +243,14 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 @keyframes bk-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.bk-check[data-state="checking"] .bk-check-icon{animation:none}}
 .bk-wa{color:#FCD419;font-weight:800;white-space:nowrap}
+/* Paid online: "We've received your payment" */
+.bk-paid{align-items:center}
+.bk-paid-icon{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#FCD419;color:#2A1A55;box-shadow:0 10px 30px rgba(252,212,25,.35);margin-bottom:6px}
+.bk-paid-email{color:#fff;overflow-wrap:anywhere}
+.bk-paid-card{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:2px;padding:10px 24px}
+.bk-paid-line{margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px dashed rgba(255,255,255,.18);font-size:16px}
+.bk-paid-line:last-child{border-bottom:0}
+.bk-paid-line > span{color:#BFB3D9;white-space:nowrap}
+.bk-paid-line strong{text-align:right;font-weight:700}
+.bk-paid-line a{color:#FCD419}
+.bk-paid-help{max-width:520px;margin:20px auto 0;text-align:center;font-size:15px}

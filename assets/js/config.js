@@ -10,6 +10,16 @@ window.LH_CONFIG = {
     CHILD_TICKET: 899, EXTRA_PARENT: 199, SANTA_GIFT: 299, BOOKING_FEE: 39,
     GROUP_DEALS: [{ code: 'LILHOP5', minChildren: 5, childPrice: 749 }, { code: 'LILHOP2', minChildren: 2, childPrice: 799 }]
   },
+  // Shown on the booking page straight away (the backend takes a few seconds to answer); which are sold out
+  // comes from the backend a moment later. Keep in step with the Slots sheet (DEFAULT_SLOTS in Code.gs).
+  SLOTS: [
+    { id: 'S1', label: 'Slot 1', time: '2:00 PM – 3:30 PM' },
+    { id: 'S2', label: 'Slot 2', time: '4:00 PM – 5:30 PM' },
+    { id: 'S3', label: 'Slot 3', time: '6:00 PM – 7:30 PM' }
+  ],
+  // true while the backend has live Razorpay keys: the page starts without the 1-2-3 steps bar (paying online is
+  // one step). If Razorpay can't be used for a booking, the UPI QR route (with its steps) still works.
+  ONLINE_PAYMENTS: true,
   MAX_CHILDREN: 10,
   HOLD_MINUTES: 20,
   EVENT_DATE: 'Sat, 12 Dec 2026',

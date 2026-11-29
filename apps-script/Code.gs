@@ -1094,7 +1094,7 @@ function sendBookingAlert_(b, refund, problem) {
       : problem
       ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>' + escapeHtml_(problem) + '</strong></p>'
       : online
-      ? '<p style="padding:12px 14px;background:#E3F5E9;border-radius:10px;color:#1D6B3A"><strong>Paid online' + (test ? ' (TEST payment, no real money)' : '') + '.</strong> Confirmed automatically, so there is nothing to check. The parent has their confirmation with the entry QR' + (b.childNames ? '' : ', and is adding the names on the booking page now') + '.</p>'
+      ? '<p style="padding:12px 14px;background:#E3F5E9;border-radius:10px;color:#1D6B3A"><strong>Paid online' + (test ? ' (TEST payment, no real money)' : '') + '.</strong> Confirmed automatically, so there is nothing to check. The parent has their confirmation with the entry QR.</p>'
       : b.status === STATUS.VERIFIED
       ? '<p style="padding:12px 14px;background:#E3F5E9;border-radius:10px;color:#1D6B3A"><strong>Already verified.</strong> You marked this payment Verified before the parent sent their details. Their confirmation with the entry QR has been emailed.</p>'
       : '<p style="padding:12px 14px;background:#FFF6D1;border-radius:10px;color:#5B4A00"><strong>Payment to check.</strong> Match the screenshot with your UPI app, then verify it on the admin page or pick <em>Verified</em> in the sheet. The parent already has the "payment being checked" email.</p>') +

@@ -5,6 +5,43 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
+
+/* A stand-in for the Razorpay API: orders, payments and capture, with Basic auth checked against the Script properties. */
+function fakeRazorpay(props) {
+  const rzp = { orders: {}, payments: {}, calls: [], failOrders: false, n: 0 };
+  const reply = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+  rzp.pay = (orderId, extra = {}) => {
+    const id = 'pay_T' + (++rzp.n);
+    rzp.payments[id] = { id, order_id: orderId, amount: rzp.orders[orderId].amount, currency: 'INR', status: 'captured', method: 'upi', acquirer_data: { rrn: '6123456789' + rzp.n }, ...extra };
+    return rzp.payments[id];
+  };
+  // The real account's keys (set by withKeys); the Script properties may hold wrong ones.
+  rzp.account = null;
+  rzp.sign = (orderId, paymentId, secret = rzp.account.RAZORPAY_KEY_SECRET) => crypto.createHmac('sha256', secret).update(orderId + '|' + paymentId).digest('hex');
+  rzp.fetch = (url, opts) => {
+    const method = (opts.method || 'get').toUpperCase();
+    const path = url.replace('https://api.razorpay.com/v1', '').split('?')[0];
+    const body = opts.payload ? JSON.parse(opts.payload) : null;
+    rzp.calls.push({ method, path, body });
+    const auth = 'Basic ' + Buffer.from(rzp.account.RAZORPAY_KEY_ID + ':' + rzp.account.RAZORPAY_KEY_SECRET).toString('base64');
+    if (opts.headers.Authorization !== auth) return reply(401, { error: { description: 'Authentication failed' } });
+    let m;
+    if (method === 'POST' && path === '/orders') {
+      if (rzp.failOrders) return reply(500, { error: { description: 'Server error' } });
+      const id = 'order_T' + (++rzp.n);
+      rzp.orders[id] = { id, status: 'created', ...body };
+      return reply(200, rzp.orders[id]);
+    }
+    if (method === 'GET' && path === '/orders') return reply(200, { items: [] });
+    if (method === 'GET' && (m = path.match(/^\/orders\/([^/]+)\/payments$/))) return reply(200, { items: Object.values(rzp.payments).filter((x) => x.order_id === m[1]) });
+    if (method === 'GET' && (m = path.match(/^\/orders\/([^/]+)$/))) return rzp.orders[m[1]] ? reply(200, rzp.orders[m[1]]) : reply(400, { error: { description: 'The id provided does not exist' } });
+    if (method === 'GET' && (m = path.match(/^\/payments\/([^/]+)$/))) return rzp.payments[m[1]] ? reply(200, rzp.payments[m[1]]) : reply(400, { error: { description: 'The id provided does not exist' } });
+    if (method === 'POST' && (m = path.match(/^\/payments\/([^/]+)\/capture$/))) { rzp.payments[m[1]].status = 'captured'; return reply(200, rzp.payments[m[1]]); }
+    return reply(404, { error: { description: 'Not found' } });
+  };
+  return rzp;
+}
 
 function makeSheet(name) {
   const data = [];
@@ -50,6 +87,7 @@ function load() {
   let lockHeld = false;
   const triggers = [];
   let uuidN = 1;
+  const rzp = fakeRazorpay(props);
   const ctx = {
     console: { log() {}, warn() {}, error() {} },
     SpreadsheetApp: {
@@ -71,8 +109,12 @@ function load() {
     Utilities: {
       base64Decode: (s) => Array.from(Buffer.from(s, 'base64')),
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
-      getUuid: () => (uuidN++) + 'bcdef12-3456-7890-abcd-ef1234567890'
+      getUuid: () => (uuidN++) + 'bcdef12-3456-7890-abcd-ef1234567890',
+      base64Encode: (s) => Buffer.from(s).toString('base64'),
+      // Apps Script returns signed bytes (-128..127)
+      computeHmacSha256Signature: (value, key) => Array.from(crypto.createHmac('sha256', key).update(value).digest()).map((b) => (b > 127 ? b - 256 : b))
     },
+    UrlFetchApp: { fetch: (url, opts) => rzp.fetch(url, opts) },
     MailApp: { sendEmail: (m) => (m.to === 'hello.lilhoppers@gmail.com' ? alerts : mails).push(m), getRemainingDailyQuota: () => quota.left },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'hello.lilhoppers@gmail.com' }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ body: s, setMimeType() { return this; } }) },
@@ -94,7 +136,7 @@ function load() {
     if (body.action === 'createHold' && !('email' in body) && !('phone' in body)) body = { ...body, email: 'meera@example.com', phone: '98450 12345' };
     return JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).body);
   };
-  return { ctx, call, sheets, props, mails, alerts, quota, files, triggers };
+  return { ctx, call, sheets, props, mails, alerts, quota, files, triggers, rzp };
 }
 
 const details = (n = 1, extra = {}) => ({
@@ -817,4 +859,217 @@ test('a hold without contact is still accepted from a page loaded before the cha
   const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 0, email: undefined, phone: undefined });
   assert.equal(hold.ok, true);
   assert.equal(bookingRow(env, hold.bookingId)['Email'], '');
+});
+
+/* ---------------- Online payments (Razorpay) ---------------- */
+
+const TEST_KEYS = { RAZORPAY_KEY_ID: 'rzp_test_abc123', RAZORPAY_KEY_SECRET: 'test_secret_xyz' };
+const LIVE_KEYS = { RAZORPAY_KEY_ID: 'rzp_live_abc123', RAZORPAY_KEY_SECRET: 'live_secret_xyz' };
+function withKeys(keys) { const env = load(); Object.assign(env.props, keys); env.rzp.account = { ...keys }; return env; }
+// What Razorpay's checkout hands the booking page after a successful payment.
+function paidCheckout(env, hold, extra) {
+  const pay = env.rzp.pay(hold.razorpay.orderId, extra);
+  return { razorpay_order_id: hold.razorpay.orderId, razorpay_payment_id: pay.id, razorpay_signature: env.rzp.sign(hold.razorpay.orderId, pay.id) };
+}
+
+test('razorpay: no keys, or test keys without ?pay=razorpay, keep the UPI QR', () => {
+  const env = load();
+  const h1 = env.call({ action: 'createHold', slotId: 'S1', children: 1, pay: 'razorpay' });
+  assert.equal(h1.razorpay, undefined);
+  assert.ok(h1.upi.uri);
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: h1.bookingId, razorpay_order_id: 'x', razorpay_payment_id: 'y', razorpay_signature: 'z' }).code, 'NOT_SET_UP');
+  Object.assign(env.props, TEST_KEYS); env.rzp.account = { ...TEST_KEYS };
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 1 }).razorpay, undefined, 'test keys: parents still get the QR');
+  assert.equal(env.rzp.calls.length, 0);
+});
+
+test('razorpay: a hold creates an order for the exact total in paise, tagged with the booking ID; the secret never leaves the server', () => {
+  const env = withKeys(TEST_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S2', children: 2, extraParent: true, giftQty: 1, pay: 'razorpay' });
+  assert.equal(hold.amounts.total, 2 * 799 + 199 + 299 + 39);
+  const call = env.rzp.calls[0];
+  assert.deepEqual([call.method, call.path], ['POST', '/orders']);
+  assert.deepEqual(call.body, { amount: hold.amounts.total * 100, currency: 'INR', receipt: hold.bookingId, notes: { booking_id: hold.bookingId, slot: '4:00 PM – 5:30 PM' } });
+  assert.deepEqual(hold.razorpay, { keyId: 'rzp_test_abc123', orderId: env.rzp.calls.length && Object.keys(env.rzp.orders)[0], amount: hold.amounts.total * 100, currency: 'INR', test: true });
+  assert.ok(!JSON.stringify(hold).includes('test_secret_xyz'));
+  const row = bookingRow(env, hold.bookingId);
+  assert.equal(row['Razorpay Order ID'], hold.razorpay.orderId, 'new columns are added to the sheet by themselves');
+  assert.equal(row['Payment Method'], 'Razorpay (test)');
+  assert.ok(hold.upi.uri, 'the QR is still there as a fallback');
+});
+
+test('razorpay: live keys take every booking online; ?pay=upi still gets the QR', () => {
+  const env = withKeys(LIVE_KEYS);
+  assert.ok(env.call({ action: 'createHold', slotId: 'S1', children: 1 }).razorpay.orderId);
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 1, pay: 'upi' }).razorpay, undefined);
+});
+
+test('razorpay: if the order cannot be created the hold still stands with the QR', () => {
+  const env = withKeys(LIVE_KEYS);
+  env.rzp.failOrders = true;
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  assert.equal(hold.ok, true);
+  assert.equal(hold.razorpay, undefined);
+  assert.equal(bookingRow(env, hold.bookingId)['Status'], 'Awaiting Payment');
+  env.props.RAZORPAY_KEY_SECRET = 'wrong';
+  env.rzp.failOrders = false;
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 1 }).razorpay, undefined, 'wrong keys: QR');
+});
+
+test('razorpay: changing the choices makes a new order for the new total', () => {
+  const env = withKeys(LIVE_KEYS);
+  const a = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  const b = env.call({ action: 'createHold', slotId: 'S1', children: 2, previousBookingId: a.bookingId });
+  assert.equal(b.bookingId, a.bookingId);
+  assert.notEqual(b.razorpay.orderId, a.razorpay.orderId);
+  assert.equal(b.razorpay.amount, (2 * 799 + 39) * 100);
+  assert.equal(bookingRow(env, a.bookingId)['Razorpay Order ID'], b.razorpay.orderId);
+});
+
+test('razorpay: a wrong or missing signature is refused and nothing is marked paid', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  const good = paidCheckout(env, hold);
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...good, razorpay_signature: 'f'.repeat(64) }).code, 'BAD_SIGNATURE');
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...good, razorpay_signature: env.rzp.sign(good.razorpay_order_id, good.razorpay_payment_id, 'not-the-secret') }).code, 'BAD_SIGNATURE');
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: hold.bookingId, razorpay_order_id: good.razorpay_order_id, razorpay_payment_id: good.razorpay_payment_id }).code, 'MISSING_FIELDS');
+  assert.equal(bookingRow(env, hold.bookingId)['Status'], 'Awaiting Payment');
+  assert.equal(env.mails.length + env.alerts.length, 0);
+});
+
+test('razorpay: a paid order confirms the booking at once: Verified, amount, payment ID, confirmation with entry QR, one alert', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 1 });
+  const res = env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'Verified');
+  assert.match(res.paymentId, /^pay_/);
+  const row = bookingRow(env, hold.bookingId);
+  assert.equal(row['Status'], 'Verified');
+  assert.equal(row['Payment Status'], 'Verified');
+  assert.equal(row['Verified Amount'], 899 + 299 + 39);
+  assert.equal(row['Razorpay Payment ID'], res.paymentId);
+  assert.equal(row['Payment Method'], 'Razorpay · UPI');
+  assert.match(String(row['UPI Transaction ID']), /^6123456789/);
+  assert.ok(row['Confirmation Email Sent At']);
+  assert.equal(env.mails.length, 1);
+  assert.equal(env.mails[0].to, 'meera@example.com');
+  assert.match(env.mails[0].subject, /^You're booked!/);
+  assert.ok(env.mails[0].inlineImages.entryqr, 'entry QR attached');
+  assert.equal(env.alerts.length, 1);
+  assert.match(env.alerts[0].subject, /paid online$/);
+  assert.match(env.alerts[0].htmlBody, /Confirmed automatically/);
+  // The page retries, or the timer finds it too: nothing changes and nothing is sent again.
+  const again = env.call({ action: 'verifyPayment', bookingId: hold.bookingId, razorpay_order_id: hold.razorpay.orderId, razorpay_payment_id: res.paymentId, razorpay_signature: env.rzp.sign(hold.razorpay.orderId, res.paymentId) });
+  assert.equal(again.ok, true);
+  env.ctx.expireHoldsJob();
+  assert.equal(env.mails.length + env.alerts.length, 2);
+});
+
+test('razorpay: after paying, the names are added without a screenshot; no second email or alert', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 2 });
+  env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
+  const d = details(2); delete d.screenshot;
+  const res = env.call({ action: 'submitBooking', bookingId: hold.bookingId, ...d });
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'Verified');
+  const row = bookingRow(env, hold.bookingId);
+  assert.equal(row['Child Names'], 'Kid 1, Kid 2');
+  assert.equal(row['Parent Name'], 'Meera Iyer');
+  assert.match(String(row['UPI Transaction ID']), /^6123456789/, 'the UPI reference from Razorpay is kept');
+  assert.ok(!/Details arrived/.test(row['Admin Notes']));
+  assert.equal(env.mails.length, 1);
+  assert.equal(env.alerts.length, 1);
+  assert.equal(env.call({ action: 'submitBooking', bookingId: hold.bookingId, ...d }).ok, true, 'a double tap is fine');
+  assert.equal(env.mails.length + env.alerts.length, 2);
+  // A UPI booking still needs its screenshot.
+  const upi = env.call({ action: 'createHold', slotId: 'S1', children: 1, pay: 'upi' });
+  const d1 = details(1); delete d1.screenshot;
+  assert.equal(env.call({ action: 'submitBooking', bookingId: upi.bookingId, ...d1 }).code, 'NO_PROOF');
+});
+
+test('razorpay: an authorized payment is captured; a payment for another order or booking is refused', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  const res = env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold, { status: 'authorized' }) });
+  assert.equal(res.ok, true);
+  assert.ok(env.rzp.calls.some((c) => c.method === 'POST' && /\/capture$/.test(c.path) && c.body.amount === 93800));
+  // Someone else's paid order sent with this booking ID.
+  const other = env.call({ action: 'createHold', slotId: 'S2', children: 1 });
+  const mine = env.call({ action: 'createHold', slotId: 'S3', children: 1 });
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: mine.bookingId, ...paidCheckout(env, other) }).code, 'BAD_ORDER');
+  assert.equal(bookingRow(env, mine.bookingId)['Status'], 'Awaiting Payment');
+  // A failed payment is not a booking.
+  const fail = env.call({ action: 'createHold', slotId: 'S3', children: 1 });
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: fail.bookingId, ...paidCheckout(env, fail, { status: 'failed' }) }).code, 'NOT_PAID');
+});
+
+test('razorpay: paid after the hold ran out and the slot filled: Rejected with a refund alert naming the payment', () => {
+  const env = withKeys(LIVE_KEYS);
+  const mine = env.call({ action: 'createHold', slotId: 'S1', children: 2 });
+  const checkout = paidCheckout(env, mine);
+  const sh = env.sheets.Bookings.data;
+  sh.find((r) => r[0] === mine.bookingId)[sh[0].indexOf('Hold Expires At')] = new Date(Date.now() - 1000);
+  for (let i = 0; i < 39; i++) env.call({ action: 'createHold', slotId: 'S1', children: 1, pay: 'upi' });
+  const res = env.call({ action: 'verifyPayment', bookingId: mine.bookingId, ...checkout });
+  assert.equal(res.code, 'FULL_AFTER_EXPIRY');
+  assert.equal(res.alertFor, undefined);
+  const row = bookingRow(env, mine.bookingId);
+  assert.equal(row['Status'], 'Rejected');
+  assert.equal(row['Razorpay Payment ID'], checkout.razorpay_payment_id);
+  assert.equal(env.mails.length, 0);
+  assert.match(env.alerts[0].subject, /^Refund needed/);
+  assert.ok(env.alerts[0].htmlBody.includes(checkout.razorpay_payment_id));
+});
+
+test('razorpay: the timer confirms a payment the page never reported (tab closed right after paying)', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  const unpaid = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  env.rzp.pay(hold.razorpay.orderId);
+  env.ctx.expireHoldsJob();
+  assert.equal(bookingRow(env, hold.bookingId)['Status'], 'Verified');
+  assert.equal(bookingRow(env, unpaid.bookingId)['Status'], 'Awaiting Payment');
+  assert.equal(env.mails.length, 1);
+  env.ctx.expireHoldsJob();
+  assert.equal(env.mails.length, 1, 'once');
+});
+
+test('razorpay: test payments are flagged in the sheet and the alert', () => {
+  const env = withKeys(TEST_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1, pay: 'razorpay' });
+  env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
+  const row = bookingRow(env, hold.bookingId);
+  assert.equal(row['Payment Method'], 'Razorpay (test) · UPI');
+  assert.match(row['Admin Notes'], /TEST payment/);
+  assert.match(env.alerts[0].subject, /^\[TEST\] New booking/);
+});
+
+test('razorpay: paying twice keeps the first payment and flags the second for a refund', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  const first = env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
+  const second = paidCheckout(env, hold);
+  assert.equal(env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...second }).ok, true);
+  const row = bookingRow(env, hold.bookingId);
+  assert.equal(row['Razorpay Payment ID'], first.paymentId);
+  assert.ok(row['Admin Notes'].includes('Second payment received: ' + second.razorpay_payment_id));
+  assert.equal(env.mails.length, 1);
+  assert.match(env.alerts[1].subject, /paid twice/);
+});
+
+test('razorpay: connectRazorpay() checks the keys from the editor', () => {
+  const env = withKeys(TEST_KEYS);
+  const logs = [];
+  env.ctx.console.log = (m) => logs.push(m);
+  env.ctx.connectRazorpay();
+  assert.match(logs[0], /keys work\. TEST mode/);
+  env.props.RAZORPAY_KEY_SECRET = 'wrong';
+  assert.throws(() => env.ctx.connectRazorpay(), /401/);
+});
+
+test('the manifest allows calls to Razorpay', () => {
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, '../apps-script/appsscript.json'), 'utf8'));
+  assert.ok(m.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request'));
 });

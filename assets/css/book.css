@@ -134,6 +134,14 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-updating{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;padding:8px 16px;border-radius:999px;background:#FFF8EC;color:#4E2F92;font-weight:800;font-size:14px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .bk-paybox .bk-upi{margin-top:0}
 @media (hover:hover) and (pointer:fine){.bk-onphone{display:none}}
+/* Paying online (Razorpay) instead of the UPI QR: the panel shows a Pay button; the QR parts are hidden. */
+.bk-paybox.is-online .bk-qr-only,.bk-paybox:not(.is-online) .bk-online-only{display:none !important}
+.bk-online{display:flex;flex-direction:column;gap:10px}
+.bk-online-note{margin:0;font-size:14px}
+.bk-pay-status{margin:0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.12);color:#FFF8EC;font-size:15px;font-weight:700;line-height:1.45;text-align:center}
+.bk-pay-status[hidden]{display:none}
+.bk-proof[hidden],.bk-link[hidden]{display:none}
+.bk-pay-status.is-error{background:#FDEEEC;color:#9F2A1E;text-align:left}
 .bk-error{margin:0;background:#FDEEEC;color:#9F2A1E;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:700;line-height:1.45}
 .bk-note{margin:6px 0 0;max-width:228px;text-align:center;font-size:14px;line-height:1.5;color:#FCE58A}
 .bk-pay-head{display:flex;flex-direction:column;gap:4px}

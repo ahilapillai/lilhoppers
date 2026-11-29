@@ -172,7 +172,9 @@
       var slot = data.slots.filter(function (s) { return s.id === b.slotId; })[0];
       var verified = b.verifiedAmount !== '' && b.verifiedAmount !== null && b.verifiedAmount !== undefined;
       var mismatch = verified && Number(b.verifiedAmount) !== Number(b.expectedTotal);
-      var proof = (b.utr ? '<span class="ad-id">' + esc(b.utr) + '</span>' : '') + shotLink(b, i) + checkBadge(b) ||
+      // Paid online (Razorpay): the payment ID; nothing to check by hand.
+      var paidOnline = b.rzpPaymentId ? '<span class="ad-check ad-c-pass">✓ Paid online</span><span class="ad-id">' + esc(b.rzpPaymentId) + '</span><small>' + esc(b.paymentMethod || 'Razorpay') + '</small>' : '';
+      var proof = paidOnline + (b.utr ? '<span class="ad-id">' + esc(b.utr) + '</span>' : '') + shotLink(b, i) + checkBadge(b) ||
         '<small>—</small>';
       var actions = '';
       if (b.status === 'Pending Verification') actions = '<button class="ad-btn ad-btn-sm" data-act="verify" data-i="' + i + '">Send confirmation</button>';

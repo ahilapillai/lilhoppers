@@ -112,21 +112,26 @@
 <p class="bk-error" id="chooseError" role="alert" hidden></p>
 <div class="bk-paybox" id="payPanel" hidden>
 <p class="bk-paybox-head"><span>Booking <strong data-fill="bookingId"></strong></span><span>Held for <strong id="countdown">20:00</strong></span></p>
-<div class="bk-qr-wrap">
+<div class="bk-online bk-online-only">
+<button type="button" class="bk-btn" id="payOnline"><span>Pay <span id="payOnlineAmount"></span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></button>
+<p class="bk-pay-status" id="payStatus" role="status" aria-live="polite" hidden></p>
+<p class="bk-muted bk-center bk-online-note">UPI, cards &amp; netbanking · secure payment by Razorpay</p>
+</div>
+<div class="bk-qr-wrap bk-qr-only">
 <div class="bk-qr" id="qr" role="img" aria-label="UPI QR code"></div>
 <p class="bk-updating" id="payUpdating" role="status" hidden>Updating your total…</p>
 </div>
-<div class="bk-upi">
+<div class="bk-upi bk-qr-only">
 <span class="bk-upi-label">Or pay to this UPI ID</span>
 <div class="bk-upi-row"><code id="upiId"></code><button type="button" class="bk-copy" id="copyUpi" aria-label="Copy UPI ID">Copy</button></div>
 </div>
-<div class="bk-onphone">
+<div class="bk-onphone bk-qr-only">
 <button type="button" class="bk-btn bk-btn-ghost" id="saveQr">Save QR image</button>
 <p class="bk-muted bk-center">Paying on this phone? Save the QR, then in GPay, PhonePe or Paytm tap <strong>Scan</strong> and pick it from your gallery. Or copy the UPI ID and pay <strong id="payTotalNote"></strong>.</p>
 </div>
-<p class="bk-error" id="holdExpired" role="alert" hidden>Your 20-minute hold has run out. If you've already paid, tap Payment done and share your proof. We'll keep your booking if the places are still free. If you haven't paid yet, <button type="button" class="bk-link bk-link-inline" id="changeBooking">start again</button>.</p>
-<button type="button" class="bk-btn" id="paid">Payment done<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
-<p class="bk-muted bk-center">Tap this once your payment has gone through.</p>
+<p class="bk-error" id="holdExpired" role="alert" hidden><span class="bk-qr-only">Your 20-minute hold has run out. If you've already paid, tap Payment done and share your proof. We'll keep your booking if the places are still free. If you haven't paid yet, </span><span class="bk-online-only">Your 20-minute hold has run out, so please </span><button type="button" class="bk-link bk-link-inline" id="changeBooking">start again</button>.</p>
+<button type="button" class="bk-btn bk-qr-only" id="paid">Payment done<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+<p class="bk-muted bk-center bk-qr-only">Tap this once your payment has gone through.</p>
 </div>
 </aside>
 </div>
@@ -137,7 +142,7 @@
 <div class="bk-intro">
 <p class="bk-eyebrow">Almost there</p>
 <h1 id="detailsTitle">Add your details</h1>
-<p class="bk-sub">Upload your payment screenshot, so that we can confirm your booking.</p>
+<p class="bk-sub" id="detailsSub">Upload your payment screenshot, so that we can confirm your booking.</p>
 </div>
 <form class="bk-ticket" id="detailsForm" novalidate>
 <div class="bk-ticket-top">
@@ -153,7 +158,7 @@
 </div>
 <div class="bk-fields" id="childFields" data-clarity-mask="true" data-hj-suppress data-cs-mask></div>
 
-<div class="bk-proof">
+<div class="bk-proof" id="proofSection">
 <h2 class="bk-h2">Payment screenshot</h2>
 <label class="bk-upload" id="uploadBox">
 <input type="file" id="shot" accept="image/*">

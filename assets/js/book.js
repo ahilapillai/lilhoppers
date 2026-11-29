@@ -293,7 +293,7 @@
     $('consentRow').classList.remove('bk-nudge');
     if (state.photoOk && $('chooseError').textContent === CONSENT_MSG) showError($('chooseError'), '');
   });
-  var CONSENT_MSG = 'Tick the box above to continue.';
+  var CONSENT_MSG = 'Tick the box above to agree to the terms & conditions.';
   function needConsent() {
     if (state.photoOk) return false;
     T.track('booking_error', { step: state.step, reason: 'no_consent' });
@@ -301,7 +301,7 @@
     return true;
   }
 
-  // "photo consent" opens the details: a popup on desktop, a bottom sheet on phones (CSS decides).
+  // "terms & conditions" opens the details: a popup on desktop, a bottom sheet on phones (CSS decides).
   var consentDlg = $('consentDlg');
   $('consentInfo').addEventListener('click', function (e) {
     e.preventDefault(); // don't tick the box just by opening the details

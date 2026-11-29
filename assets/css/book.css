@@ -79,6 +79,10 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-price{flex:0 0 auto;font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:19px;text-align:right;white-space:nowrap}
 .bk-price small{display:block;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700;color:#D2C8E6}
 .bk-gift-qty{display:flex;align-items:center;gap:12px;padding-left:36px;font-weight:700}
+.bk-gift-names{display:flex;flex-direction:column;gap:12px;padding-left:36px}
+.bk-gift-names .bk-field label{color:#FFF8EC}
+.bk-gift-names .bk-field small{color:#BFB3D9}
+@media (max-width:480px){.bk-gift-names,.bk-gift-qty{padding-left:0}}
 .bk-gift-qty select{min-height:44px;padding:0 36px 0 14px;border-radius:12px;border:1.5px solid rgba(255,255,255,.3);background:#2A1857;color:#FFF8EC;font:inherit;font-weight:800}
 
 /* summary */
@@ -250,6 +254,7 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-paid-card{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:2px;padding:10px 24px}
 .bk-paid-line{margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px dashed rgba(255,255,255,.18);font-size:16px}
 .bk-paid-line:last-child{border-bottom:0}
+.bk-paid-line[hidden]{display:none}
 .bk-paid-line > span{color:#BFB3D9;white-space:nowrap}
 .bk-paid-line strong{text-align:right;font-weight:700}
 .bk-paid-line a{color:#FCD419}

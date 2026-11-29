@@ -216,7 +216,7 @@
     $('factSlot').textContent = [p.slotLabel, p.slotTime].filter(Boolean).join(' · ');
     var chip = slotWarning(p.slotTime);
     $('slotChip').hidden = !chip; $('slotChip').textContent = chip;
-    $('factGifts').textContent = p.giftQty ? p.giftQty + (p.giftQty === 1 ? ' gift' : ' gifts') : 'None';
+    $('factGifts').textContent = p.giftQty ? p.giftQty + (p.giftQty === 1 ? ' gift' : ' gifts') + (p.giftNames ? ': ' + p.giftNames : '') : 'None';
     $('pass').classList.toggle('is-muted', v.tone === 'stop');
 
     var canCheckIn = p.verdict === 'valid';

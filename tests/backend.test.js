@@ -1079,3 +1079,33 @@ test('the manifest allows calls to Razorpay', () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, '../apps-script/appsscript.json'), 'utf8'));
   assert.ok(m.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request'));
 });
+
+/* ---------------- Santa gift names ---------------- */
+
+test('gift names: one child\'s name per Santa gift is required, tidied and saved', () => {
+  const env = load();
+  const err = env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 1, giftNames: [] });
+  assert.equal(err.code, 'NO_GIFT_NAME');
+  assert.equal(err.error, "Add your child's name for the Santa gift.");
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 2, giftNames: ['Kavi', '  '] }).error, "Add each child's name for the Santa gifts.");
+  const ok = env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 2, giftNames: ['  Kavi  Rao ', 'Ira<b>', 'extra'] });
+  assert.equal(ok.ok, true);
+  assert.equal(bookingRow(env, ok.bookingId)['Gift Names'], 'Kavi Rao, Irab', 'trimmed, tags stripped, extra names ignored');
+  // fewer gifts on a change: the names follow
+  const edit = env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 1, giftNames: ['Kavi'], previousBookingId: ok.bookingId });
+  assert.equal(bookingRow(env, edit.bookingId)['Gift Names'], 'Kavi');
+  // no gift: no names needed
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 0, giftNames: [] }).ok, true);
+  // a page from before this change (sends no names) still works
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 1 }).ok, true);
+});
+
+test('gift names: in the confirmation email, the alert and at the door', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 1, giftNames: ['Kavi'] });
+  env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
+  assert.match(env.mails[0].htmlBody, /Personalised gift from Santa \(1 × ₹299\)<br><span[^>]*>For Kavi<\/span>/);
+  assert.match(env.alerts[0].htmlBody, /1 Santa gift \(for Kavi\)/);
+  const door = env.call({ action: 'checkinLookup', bookingId: hold.bookingId, passcode: env.props.VOLUNTEER_PASSCODE });
+  assert.equal(door.pass.giftNames, 'Kavi');
+});

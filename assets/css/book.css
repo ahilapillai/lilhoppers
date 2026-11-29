@@ -103,15 +103,20 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-link{min-height:44px;border:0;background:transparent;color:#FCD419;font:inherit;font-weight:800;font-size:15px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .bk-link-dark{color:#6A47A8;width:100%}
 .bk-chip{min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:transparent;color:#FFF8EC;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
-.bk-consent{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.35;color:#D2C8E6;cursor:pointer}
-.bk-consent input{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:#FCD419;cursor:pointer}
+/* Kept quiet on purpose: a small, light line that doesn't pull attention from Pay. */
+.bk-consent{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400;line-height:1.35;color:rgba(230,221,247,.6);cursor:pointer}
+.bk-consent input{flex:0 0 14px;width:14px;height:14px;margin:0;accent-color:#9E8CC4;opacity:.8;cursor:pointer}
 .bk-consent.bk-nudge{color:#FFB4AB}
 .bk-consent.bk-nudge input{outline:2px solid #FE8278;outline-offset:2px;border-radius:4px}
-.bk-consent-link{padding:0;border:0;background:none;color:#FCD419;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.bk-consent-link{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:400;text-decoration:underline;text-decoration-color:rgba(230,221,247,.35);text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
 .bk-sheet{width:min(440px,calc(100vw - 32px));max-width:none;padding:28px 28px 24px;border:0;border-radius:24px;background:#FFF8EC;color:#1E1236;box-shadow:0 24px 80px rgba(0,0,0,.5)}
 .bk-sheet::backdrop{background:rgba(10,5,24,.6)}
 .bk-sheet h2{margin:0 36px 10px 0;font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:24px}
 .bk-sheet p{margin:0 0 22px;font-size:16px;line-height:1.55;color:#4A3D63}
+.bk-sheet{max-height:calc(100vh - 32px);overflow-y:auto}
+.bk-terms{margin:0 0 22px;padding-left:20px;font-size:15px;line-height:1.5;color:#4A3D63}
+.bk-terms li+li{margin-top:8px}
+.bk-terms strong{color:#1E1236}
 .bk-sheet .bk-btn{font-size:19px;min-height:54px}
 .bk-sheet-x{position:absolute;top:18px;right:18px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:#EFE6F8;color:#4E2F92;cursor:pointer}
 .bk-sheet-grip{display:none}

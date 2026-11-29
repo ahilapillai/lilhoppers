@@ -108,7 +108,7 @@
 <p class="bk-muted bk-slotline" id="chooseSlotLine" hidden></p>
 <dl class="bk-lines" id="chooseLines"></dl>
 <div class="bk-total"><span>Total</span><strong id="chooseTotal">₹0</strong></div>
-<label class="bk-consent" id="consentRow"><input type="checkbox" id="photoOk" checked><span>I agree to <button type="button" class="bk-consent-link" id="consentInfo" aria-haspopup="dialog">photo consent</button></span></label>
+<label class="bk-consent" id="consentRow"><input type="checkbox" id="photoOk" checked><span>I agree to the <button type="button" class="bk-consent-link" id="consentInfo" aria-haspopup="dialog">terms &amp; conditions</button></span></label>
 <button type="button" class="bk-btn" id="toPay"><span>Pay <span id="toPayAmount">₹0</span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
 <p class="bk-error" id="chooseError" role="alert" hidden></p>
 <div class="bk-paybox" id="payPanel" hidden>
@@ -236,8 +236,14 @@
 <dialog class="bk-sheet" id="consentDlg" aria-labelledby="consentTitle">
 <div class="bk-sheet-grip" aria-hidden="true"></div>
 <button type="button" class="bk-sheet-x" id="consentClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
-<h2 id="consentTitle">Photo consent</h2>
-<p>We&rsquo;re collaborating with various brands at the carnival, so photos and reels may be shot by anyone there. We&rsquo;re not in control of these.</p>
+<h2 id="consentTitle">Terms &amp; conditions</h2>
+<ul class="bk-terms">
+<li><strong>No refunds.</strong> Tickets can&rsquo;t be cancelled or refunded. (If we can&rsquo;t give you a place after you&rsquo;ve paid, we&rsquo;ll refund you in full.)</li>
+<li><strong>Photos &amp; videos.</strong> We&rsquo;re collaborating with various brands at the carnival, so photos and reels may be shot by anyone there. We&rsquo;re not in control of these.</li>
+<li><strong>Who it&rsquo;s for.</strong> Children aged 2 and above. Each child ticket includes one parent; you can add one extra grown-up per booking.</li>
+<li><strong>Booking fee.</strong> A &#8377;39 booking &amp; support fee applies once per booking.</li>
+<li><strong>Entry.</strong> Show the entry QR in your confirmation email at the entrance, during your booked slot.</li>
+</ul>
 <button type="button" class="bk-btn" id="consentAgree">I agree</button>
 </dialog>
 </div>

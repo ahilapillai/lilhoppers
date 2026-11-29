@@ -379,7 +379,7 @@ test('confirmation email only after admin verification; verified amount saved', 
   assert.equal(env.call({ action: 'adminVerify', passcode: env.props.ADMIN_PASSCODE, bookingId: hold.bookingId, verifiedAmount: 1198 }).code, 'BAD_STATE');
 });
 
-test('expired hold + slot now full: the submission is kept as Rejected for a refund', () => {
+test('expired hold + slot now full: the submission is kept as Rejected for Lil\' Hoppers to sort out', () => {
   const env = load();
   const mine = env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 0 });
   const sh = env.sheets.Bookings.data;
@@ -389,8 +389,8 @@ test('expired hold + slot now full: the submission is kept as Rejected for a ref
   assert.equal(res.code, 'FULL_AFTER_EXPIRY');
   const row = bookingRow(env, mine.bookingId);
   assert.equal(row['Status'], 'Rejected');
-  assert.match(row['Rejection Reason'], /refund due/);
-  assert.ok(row['Screenshot URL'], 'the screenshot is kept so the refund can be checked');
+  assert.match(row['Rejection Reason'], /contact the parent/);
+  assert.ok(row['Screenshot URL'], 'the screenshot is kept so the payment can be checked');
 });
 
 test('expired hold but places still free: the booking goes through', () => {
@@ -745,7 +745,7 @@ test('every booking submitted sends Lil\' Hoppers a "new booking" alert, once', 
   assert.equal(env.alerts.length, 1, 'a double submit sends no second alert');
 });
 
-test('a payment that arrives after the slot filled up sends a "refund needed" alert', () => {
+test('a payment that arrives after the slot filled up sends an "action needed" alert (no refund promised)', () => {
   const env = load();
   const mine = env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 0 });
   const sh = env.sheets.Bookings.data;
@@ -755,8 +755,9 @@ test('a payment that arrives after the slot filled up sends a "refund needed" al
   assert.equal(res.code, 'FULL_AFTER_EXPIRY');
   assert.equal(res.alertFor, undefined, 'booking details are not sent back to the page');
   assert.equal(env.alerts.length, 1);
-  assert.match(env.alerts[0].subject, new RegExp('^Refund needed: ' + mine.bookingId));
-  assert.match(env.alerts[0].htmlBody, /Please refund them/);
+  assert.match(env.alerts[0].subject, new RegExp('^Action needed: ' + mine.bookingId));
+  assert.match(env.alerts[0].htmlBody, /Please get in touch with them/);
+  assert.ok(!/refund/i.test(env.alerts[0].htmlBody));
 });
 
 test('alerts stop before parents\' emails when the daily email quota runs low, and can be switched off', () => {
@@ -1011,7 +1012,7 @@ test('razorpay: an authorized payment is captured; a payment for another order o
   assert.equal(env.call({ action: 'verifyPayment', bookingId: fail.bookingId, ...paidCheckout(env, fail, { status: 'failed' }) }).code, 'NOT_PAID');
 });
 
-test('razorpay: paid after the hold ran out and the slot filled: Rejected with a refund alert naming the payment', () => {
+test('razorpay: paid after the hold ran out and the slot filled: Rejected, parent told we\'ll contact them, alert naming the payment', () => {
   const env = withKeys(LIVE_KEYS);
   const mine = env.call({ action: 'createHold', slotId: 'S1', children: 2 });
   const checkout = paidCheckout(env, mine);
@@ -1025,7 +1026,9 @@ test('razorpay: paid after the hold ran out and the slot filled: Rejected with a
   assert.equal(row['Status'], 'Rejected');
   assert.equal(row['Razorpay Payment ID'], checkout.razorpay_payment_id);
   assert.equal(env.mails.length, 0);
-  assert.match(env.alerts[0].subject, /^Refund needed/);
+  assert.match(env.alerts[0].subject, /^Action needed/);
+  assert.match(res.error, /team will contact you at meera@example.com/);
+  assert.ok(!/refund/i.test(res.error));
   assert.ok(env.alerts[0].htmlBody.includes(checkout.razorpay_payment_id));
 });
 
@@ -1052,7 +1055,7 @@ test('razorpay: test payments are flagged in the sheet and the alert', () => {
   assert.match(env.alerts[0].subject, /^\[TEST\] New booking/);
 });
 
-test('razorpay: paying twice keeps the first payment and flags the second for a refund', () => {
+test('razorpay: paying twice keeps the first payment and flags the second', () => {
   const env = withKeys(LIVE_KEYS);
   const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1 });
   const first = env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });

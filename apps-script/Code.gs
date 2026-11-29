@@ -59,7 +59,7 @@ var BOOKING_HEADERS = [
   'Extra Parent', 'Extra Parent Charge', 'Ticket Subtotal', 'Santa Gift Qty', 'Santa Gift Subtotal', 'Expected Total',
   'UPI Transaction ID', 'Screenshot URL', 'Screenshot Check', 'Screenshot Shows', 'Screenshot Check Note', 'Status', 'Payment Status', 'Verified Amount', 'Verified At',
   'Hold Expires At', 'Submitted At', 'Pending Email Sent At', 'Confirmation Email Sent At', 'Rejection Reason', 'Admin Notes', 'Rejection Email Sent At', 'Checked In At',
-  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID'
+  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID', 'Gift Names'
 ];
 
 var SLOT_HEADERS = ['Slot ID', 'Label', 'Time', 'Capacity'];
@@ -141,7 +141,15 @@ function validateSelection(p, slots) {
   var giftQty = p.giftQty === undefined || p.giftQty === null ? 0 : toInt(p.giftQty);
   if (!(giftQty >= 0 && giftQty <= children)) return { ok: false, code: 'BAD_GIFTS', error: 'Santa gifts can be 0 up to the number of children.' };
   if (p.extraParent !== true && p.extraParent !== false && p.extraParent !== undefined) return { ok: false, code: 'BAD_EXTRA_PARENT', error: 'Extra parent must be yes or no.' };
-  return { ok: true, value: { slot: slot, children: children, extraParent: p.extraParent === true, giftQty: giftQty } };
+  // The Santa gift is personalised: one child's name per gift (pages from before this change don't send names).
+  var giftNames = null;
+  if (Array.isArray(p.giftNames)) {
+    giftNames = p.giftNames.slice(0, giftQty).map(function (n) { return String(n || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); });
+    if (giftNames.length < giftQty || giftNames.some(function (n) { return !n; })) {
+      return { ok: false, code: 'NO_GIFT_NAME', error: giftQty === 1 ? "Add your child's name for the Santa gift." : "Add each child's name for the Santa gifts." };
+    }
+  }
+  return { ok: true, value: { slot: slot, children: children, extraParent: p.extraParent === true, giftQty: giftQty, giftNames: giftNames } };
 }
 
 /** Counts children per slot. Pending Verification, Verified and live holds count; Abandoned and Rejected never do. */
@@ -321,6 +329,7 @@ function apiCreateHold(p) {
       'Expected Total': amounts.total, 'Status': STATUS.AWAITING, 'Payment Status': PAYMENT.NOT_PAID, 'Hold Expires At': holdExpires
     };
     if (contact) { fields['Email'] = contact.email; fields['Phone'] = contact.phone; }
+    if (sel.giftNames) fields['Gift Names'] = sel.giftNames.join(', ');
     var id = prev ? String(prev.b.bookingId) : newBookingId_(rows);
     // Paying online: a Razorpay order for this exact total, tagged with the booking ID. Each change makes a new order
     // (the amount changes). If Razorpay can't be reached, the hold still stands and the page shows the UPI QR instead.
@@ -539,7 +548,7 @@ function entryPass_(b) {
     bookingId: String(b.bookingId), verdict: verdict, status: b.status,
     parentName: b.parentName || '', childNames: b.childNames || '',
     children: kids, parentsIncluded: kids, extraParent: extra, grownUps: kids + (extra ? 1 : 0),
-    giftQty: Number(b.giftQty) || 0,
+    giftQty: Number(b.giftQty) || 0, giftNames: b.giftNames || '',
     slotId: b.slotId || '', slotLabel: slot ? slot.label : '', slotTime: b.slotTime || '',
     checkedInAt: b.checkedInAt || ''
   };
@@ -884,7 +893,7 @@ var KEY_BY_HEADER = {
   'Verified At': 'verifiedAt', 'Hold Expires At': 'holdExpiresAt', 'Submitted At': 'submittedAt',
   'Pending Email Sent At': 'pendingEmailSentAt', 'Confirmation Email Sent At': 'confirmationEmailSentAt',
   'Rejection Reason': 'rejectionReason', 'Admin Notes': 'adminNotes', 'Rejection Email Sent At': 'rejectionEmailSentAt', 'Checked In At': 'checkedInAt',
-  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId'
+  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId', 'Gift Names': 'giftNames'
 };
 
 function spreadsheet_() {
@@ -1087,7 +1096,7 @@ function sendBookingAlert_(b, refund, problem) {
   var row = function (k, v) { return '<tr><td style="padding:5px 12px 5px 0;color:#5E5470;vertical-align:top">' + k + '</td><td style="padding:5px 0">' + v + '</td></tr>'; };
   var extras = [];
   if (a.extraParent) extras.push('extra parent');
-  if (a.giftQty) extras.push(a.giftQty + (a.giftQty === 1 ? ' Santa gift' : ' Santa gifts'));
+  if (a.giftQty) extras.push(a.giftQty + (a.giftQty === 1 ? ' Santa gift' : ' Santa gifts') + (b.giftNames ? ' (for ' + b.giftNames + ')' : ''));
   var html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#2A1D45;max-width:560px">' +
     (refund
       ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>This parent paid after their 20-minute hold ran out, and the slot is now full.</strong> The booking is saved as Rejected. Please refund them' + (online ? ' (Razorpay dashboard → Payments → ' + escapeHtml_(b.rzpPaymentId) + ' → Refund)' : '') + ', or raise the slot\'s capacity and verify it.</p>'
@@ -1157,7 +1166,7 @@ function bookingTable_(b, verified) {
   ];
   if (b.childNames) rows.splice(2, 0, ['Children', escapeHtml_(b.childNames)]); // not known yet if verified before the details
   if (a.extraParent) rows.push(['Extra parent', rupees(a.extraParentCharge)]);
-  if (a.giftQty) rows.push(['Personalised gift from Santa (' + a.giftQty + ' × ' + rupees(CONFIG.PRICES.SANTA_GIFT) + ')', rupees(a.giftSubtotal)]);
+  if (a.giftQty) rows.push(['Personalised gift from Santa (' + a.giftQty + ' × ' + rupees(CONFIG.PRICES.SANTA_GIFT) + ')' + (b.giftNames ? '<br><span style="color:#5E5470">For ' + escapeHtml_(b.giftNames) + '</span>' : ''), rupees(a.giftSubtotal)]);
   if (a.bookingFee) rows.push(['Booking &amp; support fee', rupees(a.bookingFee)]);
   if (a.discount) rows.push(['<span style="color:#1D6B3A">Code ' + escapeHtml_(a.couponCode || 'group discount') + ' applied (' + rupees(a.childPrice) + ' per child)</span>', '<span style="color:#1D6B3A">−' + rupees(a.discount) + '</span>']);
   rows.push(['<strong>Total</strong>', '<strong>' + rupees(a.total) + '</strong>']);

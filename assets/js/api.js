@@ -63,7 +63,7 @@
     var extra = b.extraParent === 'Yes';
     var verdict = b.status === 'Verified' ? (b.checkedInAt ? 'already' : 'valid') : b.status === 'Pending Verification' ? 'pending' : b.status === 'Rejected' ? 'rejected' : 'unpaid';
     return { bookingId: b.bookingId, verdict: verdict, status: b.status, parentName: b.parentName || '', childNames: b.childNames || '',
-      children: b.children, parentsIncluded: b.children, extraParent: extra, grownUps: b.children + (extra ? 1 : 0), giftQty: b.giftQty || 0,
+      children: b.children, parentsIncluded: b.children, extraParent: extra, grownUps: b.children + (extra ? 1 : 0), giftQty: b.giftQty || 0, giftNames: b.giftNames || '',
       slotId: b.slotId, slotLabel: slot ? slot.label : '', slotTime: b.slotTime, checkedInAt: b.checkedInAt || '' };
   }
 
@@ -87,6 +87,9 @@
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return { ok: false, code: 'BAD_EMAIL', error: 'Add a valid email address.' };
         if (!/^[6-9]\d{9}$/.test(ph)) return { ok: false, code: 'BAD_PHONE', error: 'Add a 10-digit mobile number.' };
       }
+      // One child's name per Santa gift (same rule as the backend).
+      var gn = Array.isArray(p.giftNames) ? p.giftNames.slice(0, g).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim().slice(0, 40); }) : null;
+      if (gn && (gn.length < g || gn.some(function (x) { return !x; }))) return { ok: false, code: 'NO_GIFT_NAME', error: g === 1 ? "Add your child's name for the Santa gift." : "Add each child's name for the Santa gifts." };
       expire(db, now);
       var prev = p.previousBookingId ? find(db, p.previousBookingId) : null;
       if (prev && prev.status !== 'Awaiting Payment') prev = null;
@@ -100,7 +103,7 @@
       var id = prev ? prev.bookingId : 'LH-DEMO' + Math.floor(100 + Math.random() * 900);
       var b = { bookingId: id, createdAt: new Date(now).toISOString(), slotId: slot.id, slotTime: slot.time, children: n, childNames: '', parentName: '', email: em, phone: ph,
         extraParent: a.extraParent ? 'Yes' : 'No', extraParentCharge: a.extraParentCharge, ticketSubtotal: a.ticketSubtotal, giftQty: a.giftQty, giftSubtotal: a.giftSubtotal,
-        expectedTotal: a.total, utr: '', screenshotUrl: '', status: 'Awaiting Payment', paymentStatus: 'Not paid', verifiedAmount: '', verifiedAt: '',
+        giftNames: gn ? gn.join(', ') : (prev && prev.giftNames) || '', expectedTotal: a.total, utr: '', screenshotUrl: '', status: 'Awaiting Payment', paymentStatus: 'Not paid', verifiedAmount: '', verifiedAt: '',
         holdExpiresAt: new Date(now + cfg.HOLD_MINUTES * 60000).toISOString(), submittedAt: '', rejectionReason: '', adminNotes: '' };
       db.bookings.push(b);
       out = { ok: true, bookingId: id, slot: { id: slot.id, label: slot.label, time: slot.time }, amounts: a, holdExpiresAt: b.holdExpiresAt,

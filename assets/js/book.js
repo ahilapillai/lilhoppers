@@ -5,7 +5,7 @@
   var API = window.LH_API;
   var $ = function (id) { return document.getElementById(id); };
   var KEY = 'lh_booking_v1';
-  var STEPS = ['choose', 'details', 'done'];
+  var STEPS = ['choose', 'details', 'done', 'paid']; // 'paid': paid online, the end (the steps bar isn't shown)
   // Analytics (assets/js/analytics.js): booking steps as GA4 events, and markers in session recordings.
   var T = window.LH_TRACK || { track: function () {}, once: function () {}, tag: function () {}, order: function () { return {}; } };
 
@@ -76,6 +76,8 @@
     T.tag('booking_step', step);
     STEPS.forEach(function (s) { $('step-' + s).hidden = s !== step; });
     var idx = STEPS.indexOf(step);
+    // Paying online is one step (choose & pay, then "payment received"), so the 1-2-3 bar is only for the UPI QR route.
+    document.querySelector('.bk-steps').hidden = step === 'paid' || (state.hold ? !!state.hold.razorpay : expectOnline());
     document.querySelectorAll('.bk-steps li').forEach(function (li, i) {
       li.classList.toggle('is-current', i === idx);
       li.classList.toggle('is-done', i < idx);
@@ -83,6 +85,7 @@
     });
     if (step === 'details') renderDetails();
     if (step === 'done') renderDone();
+    if (step === 'paid') renderPaid();
     if (step === 'choose') renderChoose();
     if (!(opts && opts.quiet)) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -95,15 +98,33 @@
   // A live hold is one the server is holding for the current choices. After a change that couldn't be
   // held (e.g. not enough places), the hold is "stale": the QR is hidden until they tap Pay again.
   function live() { return !!(state.hold && !state.holdStale); }
+  // Before the first hold: will this booking pay online? (config.js ONLINE_PAYMENTS; ?pay=upi forces the QR; demo mode only with ?pay=razorpay)
+  function expectOnline() { return API.demo ? state.pay === 'razorpay' : !!cfg.ONLINE_PAYMENTS && state.pay !== 'upi'; }
   // Paying online: the hold came with a Razorpay order, so the panel shows a Pay button instead of the QR.
   function online() { return live() && !!state.hold.razorpay; }
   // Once Razorpay says it's paid (or while we confirm it), the choices can't change any more.
   function locked() { return !!(state.hold && (state.hold.paid || state.hold.paying)); }
   function mySlot(id) { return live() && state.hold.slot.id === id; }
 
+  /* The slots show straight away: the last answer from the backend saved on this device (so sold-out slots show
+     as sold out), or the slot list in config.js. The live answer, a few seconds later, updates them. The places are
+     checked again when they tap Pay, so a slot that sold out in the meantime can't be overbooked. */
+  var SLOT_CACHE = 'lh_slots_v1';
+  function cachedSlots() {
+    try {
+      var c = JSON.parse(localStorage.getItem(SLOT_CACHE));
+      if (c && c.slots && c.slots.length && Date.now() - c.at < 6 * 3600000) return c;
+    } catch (e) { /* no storage */ }
+    return null;
+  }
+  var cached = cachedSlots();
+  state.slots = cached ? cached.slots : (cfg.SLOTS || []).map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: false }; });
+  if (cached && cached.prices) state.prices = cached.prices;
+
   function loadAvailability() {
-    $('slotList').innerHTML = '<p class="bk-muted">Loading slots…</p>';
+    if (!state.slots.length) $('slotList').innerHTML = '<p class="bk-muted">Loading slots…</p>';
     API.call('availability').then(function (res) {
+      if (!res.ok && state.slots.length) return; // keep showing the slots; Pay checks the places anyway
       if (!res.ok) {
         $('slotList').innerHTML = '';
         var p = document.createElement('p'); p.className = 'bk-error'; p.textContent = res.error || 'Could not load the slots.';
@@ -113,6 +134,7 @@
       }
       state.slots = res.slots;
       if (res.prices) state.prices = res.prices;
+      try { localStorage.setItem(SLOT_CACHE, JSON.stringify({ at: Date.now(), slots: res.slots, prices: res.prices })); } catch (e) { /* no storage */ }
       var sel = slotById(state.slotId);
       if (sel && sel.soldOut && !mySlot(sel.id)) state.slotId = null;
       renderChoose();
@@ -546,10 +568,13 @@
         delete h.paying;
         clearInterval(timer);
         T.track('purchase', T.order(res.amounts, { transaction_id: res.bookingId, payment_type: 'Razorpay' }));
+        // That's it: no names or ticket step. The confirmation email (with the entry QR) has gone out.
+        var a = res.amounts || h.amounts;
+        state.result = { paid: true, bookingId: res.bookingId, email: state.email, slotTime: h.slot.time, admit: admitLabel(a.children, a.extraParent), total: a.total };
         persist();
         setBusy(false);
         setPayStatus('');
-        go('details');
+        go('paid');
         return;
       }
       var flaky = res.code === 'NETWORK' || res.code === 'BUSY' || res.code === 'SERVER_ERROR';
@@ -581,13 +606,6 @@
   function renderDetails() {
     var h = state.hold;
     if (!h) return go('choose');
-    // Paid online: the payment is confirmed, so no screenshot and no going back to pay.
-    var paid = !!h.paid;
-    $('proofSection').hidden = paid;
-    $('backToPay').hidden = paid;
-    $('detailsSub').textContent = paid
-      ? "Payment received and your booking is confirmed! Your confirmation email is on its way. Add the names for the ticket."
-      : 'Upload your payment screenshot, so that we can confirm your booking.';
     fill('total', P.rupees(h.amounts.total));
     fill('slotTime', h.slot.time);
     fill('admit', admitLabel(h.amounts.children, h.amounts.extraParent));
@@ -692,7 +710,6 @@
     document.querySelectorAll('#detailsForm [aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); });
     if (name.length < 2) return bad('parentName', "Add the parent's name.");
     for (var i = 0; i < kids.length; i++) if (!kids[i]) return bad('child' + i, kids.length === 1 ? "Add your child's name." : "Add each child's name.");
-    if (state.hold && state.hold.paid) return { parentName: name, email: state.email, phone: state.phone, childNames: kids };
     if (contactProblem()) { invalid = 'contact'; return 'Add your email and phone number: tap "Back to payment" to fill them in.'; }
     if (!state.shot) { $('uploadBox').classList.add('is-missing'); return bad('shot', 'Upload the screenshot of your payment.'); }
     if (state.shot && state.shot.check && state.shot.check.status === 'checking') { invalid = 'screenshot_checking'; return "Hold on, we're still checking your screenshot."; }
@@ -713,9 +730,8 @@
     btn.disabled = true;
     btn.firstChild.textContent = 'Sending… ';
     showError(err, '');
-    var paid = state.hold.paid;
     var payload = Object.assign({ bookingId: state.hold.bookingId }, v);
-    if (state.shot && !paid) {
+    if (state.shot) {
       payload.screenshot = { name: state.shot.name, mimeType: state.shot.mimeType, data: state.shot.data };
       var c = state.shot.check || {};
       payload.screenshotCheck = { status: c.status, shows: c.shows || '', summary: c.summary || '', minutesOff: c.minutesOff, checkedAt: c.checkedAt };
@@ -724,13 +740,13 @@
       btn.disabled = false;
       btn.firstChild.textContent = 'Get my ticket';
       if (!res.ok) { showError(err, res.error); T.track('booking_error', { step: 'submit', reason: res.code || 'error' }); return; }
-      // Booking received (payment still to be verified by an admin). Paid online: 'purchase' was sent when the payment came in.
-      if (!paid) T.track('purchase', T.order(res.amounts, { transaction_id: res.bookingId }));
+      // Booking received (payment still to be verified by an admin).
+      T.track('purchase', T.order(res.amounts, { transaction_id: res.bookingId }));
       state.result = {
         bookingId: res.bookingId, amounts: res.amounts, slotTime: state.hold.slot.time,
         parentName: v.parentName, childNames: v.childNames.join(', '),
         phone: '+91 ' + v.phone.slice(0, 5) + ' ' + v.phone.slice(5),
-        paymentRef: paid ? 'Paid online' : 'Screenshot uploaded',
+        paymentRef: 'Screenshot uploaded',
         verified: res.status === 'Verified'
       };
       clearInterval(timer);
@@ -760,6 +776,17 @@
     $('doneHelpText').textContent = r.verified ? 'Confirmed. Show the QR in your confirmation email at the entrance. ' : 'Not confirmed yet. Show your confirmation email at the entrance. ';
     document.querySelectorAll('#step-done [data-lines="server"]').forEach(function (dl) { renderLines(dl, r.amounts); });
   }
+  function renderPaid() {
+    var r = state.result;
+    if (!r || !r.paid) return go('choose');
+    fill('paidEmail', r.email);
+    fill('paidId', r.bookingId);
+    fill('paidSlot', String(r.slotTime).replace(/^(\d{1,2}:\d{2}) (AM|PM) – (.+ \2)$/, '$1 – $3'));
+    fill('paidAdmit', r.admit);
+    fill('paidTotal', P.rupees(r.total));
+  }
+  $('bookAnotherPaid').addEventListener('click', function () { $('bookAnother').click(); });
+
   $('bookAnother').addEventListener('click', function () {
     T.track('book_another');
     state.hold = null; state.holdStale = false; state.result = null; state.shot = null; state.slotId = null;
@@ -771,7 +798,7 @@
   });
 
   /* ---------------- start ---------------- */
-  var start = state.result ? 'done' : (state.hold && state.hold.paid) || (live() && state.step === 'details') ? 'details' : 'choose';
+  var start = state.result ? (state.result.paid ? 'paid' : 'done') : (live() && state.step === 'details') ? 'details' : 'choose';
   go(start, { quiet: true });
   // Reloaded while a payment was being confirmed: confirm it again.
   if (start === 'choose' && state.hold && state.hold.paying) confirmPayment(state.hold.paying);

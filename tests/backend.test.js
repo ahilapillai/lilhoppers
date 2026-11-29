@@ -454,6 +454,12 @@ test('browser price maths (assets/js/pricing.js) matches the backend for every c
   assert.equal(P.upiUri('ahilapil.26-1@okicici', 'Lil Hoppers', 1198, 'LH-AB123'), ctx.upiUri(1198, 'LH-AB123'));
 });
 
+test('the slots the booking page shows straight away (config.js) are the backend\'s slots', () => {
+  const { ctx } = load();
+  const win = {}; new Function('window', fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'config.js'), 'utf8'))(win);
+  assert.deepEqual(win.LH_CONFIG.SLOTS.map((s) => [s.id, s.label, s.time]), JSON.parse(JSON.stringify(ctx.DEFAULT_SLOTS)).map((s) => [s.id, s.label, s.time]));
+});
+
 test('bookings sheet has no Slot ID column; an older sheet loses it on setup and counting still works', () => {
   const env = load();
   assert.equal(env.sheets.Bookings.data[0].includes('Slot ID'), false);

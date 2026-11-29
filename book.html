@@ -54,7 +54,7 @@
 <div class="bk-col">
 <fieldset class="bk-card">
 <legend class="bk-legend">Pick a time</legend>
-<div class="bk-slots" id="slotList" aria-live="polite"><p class="bk-muted">Loading slots…</p></div>
+<div class="bk-slots" id="slotList" aria-live="polite"></div>
 </fieldset>
 
 <div class="bk-card bk-card-groups">
@@ -142,7 +142,7 @@
 <div class="bk-intro">
 <p class="bk-eyebrow">Almost there</p>
 <h1 id="detailsTitle">Add your details</h1>
-<p class="bk-sub" id="detailsSub">Upload your payment screenshot, so that we can confirm your booking.</p>
+<p class="bk-sub">Upload your payment screenshot, so that we can confirm your booking.</p>
 </div>
 <form class="bk-ticket" id="detailsForm" novalidate>
 <div class="bk-ticket-top">
@@ -158,7 +158,7 @@
 </div>
 <div class="bk-fields" id="childFields" data-clarity-mask="true" data-hj-suppress data-cs-mask></div>
 
-<div class="bk-proof" id="proofSection">
+<div class="bk-proof">
 <h2 class="bk-h2">Payment screenshot</h2>
 <label class="bk-upload" id="uploadBox">
 <input type="file" id="shot" accept="image/*">
@@ -209,6 +209,25 @@
 </div>
 </article>
 <div class="bk-done-actions"><a class="bk-btn" href="index.html">Back to the carnival</a><button type="button" class="bk-btn bk-btn-ghost" id="bookAnother">Book another</button></div>
+</section>
+
+<!-- Paid online (Razorpay): the booking is confirmed, nothing more to fill in -->
+<section id="step-paid" class="bk-step" aria-labelledby="paidTitle" hidden>
+<div class="bk-intro bk-paid">
+<span class="bk-paid-icon" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+<p class="bk-eyebrow">Payment received</p>
+<h1 id="paidTitle">We've received your payment</h1>
+<p class="bk-sub">Thank you! We'll send your confirmation to <strong class="bk-paid-email" data-fill="paidEmail" data-clarity-mask="true" data-hj-suppress data-cs-mask></strong>. See you at the carnival!</p>
+</div>
+<div class="bk-card bk-paid-card">
+<p class="bk-paid-line"><span>Booking ID</span><strong data-fill="paidId"></strong></p>
+<p class="bk-paid-line"><span>When</span><strong>Sat 12 Dec · <span data-fill="paidSlot"></span></strong></p>
+<p class="bk-paid-line"><span>Tickets</span><strong data-fill="paidAdmit"></strong></p>
+<p class="bk-paid-line"><span>Paid</span><strong data-fill="paidTotal"></strong></p>
+<p class="bk-paid-line"><span>Where</span><strong>Vata Vriksha, Indiranagar · <a href="https://share.google/GE3sdUk4LarPOcGPW" target="_blank" rel="noopener">Directions</a></strong></p>
+</div>
+<p class="bk-sub bk-paid-help">No email within an hour? Check spam, or WhatsApp us on <a href="https://wa.me/919686453295" target="_blank" rel="noopener" class="bk-wa">+91 96864 53295</a>.</p>
+<div class="bk-done-actions"><a class="bk-btn" href="index.html">Back to the carnival</a><button type="button" class="bk-btn bk-btn-ghost" id="bookAnotherPaid">Book another</button></div>
 </section>
 </main>
 

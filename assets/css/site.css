@@ -44,4 +44,5 @@ a{color:#FCD419}a:hover{color:#FFE36B}
 img{max-width:100%}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #FCD419;outline-offset:3px}
 [hidden]{display:none!important}
-@media (max-width:520px){.lh-nav-cta{padding:0 14px!important;font-size:14px!important}}
+@media (max-width:520px){.lh-nav-cta{font-size:14px!important}}
+.lh-nav-cta:hover{color:#FCD419!important}

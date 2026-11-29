@@ -40,7 +40,7 @@ Rules:
 6. If a slot has some places left but fewer than the children in a booking, the parent sees: "There aren't enough places left in this slot for N children. Try another slot or fewer children." No numbers are shown.
 7. **No overbooking, including simultaneous submissions.** Every check-and-save runs inside a single server-side lock, so two parents can't take the last places at the same time.
 8. **Payment hold (implementation decision).** When a parent moves to the payment step, their places are held for **20 minutes** so nobody else can take them while they pay. An active hold counts toward capacity. If proof of payment isn't submitted within 20 minutes, the booking becomes **Abandoned** and the places are released. This is what makes "Abandoned" a real state. Without a hold, a parent could pay for a place that someone else took in the meantime.
-9. If a hold has expired and the slot filled up before the parent submits proof, the submission is still saved, but as **Rejected** with the reason "Slot full after hold expired — refund due". The admin can then refund the payment. The parent is told the same on screen.
+9. If a hold has expired and the slot filled up before the parent submits proof, the submission is still saved, but as **Rejected** with the reason "Slot full after hold expired — contact the parent". An "Action needed" alert goes to hello.lilhoppers; the parent is told on screen that the team will contact them (no automatic refund).
 10. Admins can see registration counts per slot and change each slot's capacity. Capacities below the current count are allowed (the slot simply shows Sold Out). Existing bookings are never removed automatically.
 11. Maximum 10 children per booking.
 
@@ -115,7 +115,7 @@ The in-progress booking survives a page reload during payment.
 - Closing the window leaves a **Pay ₹total** button with the booking ID and the countdown (no QR, UPI ID or "Payment done"). Changing the choices updates the hold and makes a new order for the new total. A failed payment shows Razorpay's reason and "You can try again". If Razorpay's script can't load, the page falls back to the UPI QR for that booking.
 - After payment the backend checks the signature (HMAC-SHA256 of order ID | payment ID with the key secret), fetches the payment and captures it if needed, and only then marks the booking **Verified**, sends the confirmation email with the entry QR and the "paid online" alert. Wrong signature, another booking's order, or an unpaid payment: refused, nothing marked paid.
 - **After paying, one screen and done:** "We've received your payment. Thank you! We'll send your confirmation to <email>. See you at the carnival!", with the booking ID, slot, tickets, amount paid, venue and directions, and a WhatsApp line for anyone without the email after an hour. There's no names step and no ticket step, and no 1-2-3 steps bar while paying online (`ONLINE_PAYMENTS` in config.js). Names aren't collected for online bookings; the confirmation email and the door check-in work from the booking ID and entry QR.
-- Tab closed right after paying: the timer job (every 10 minutes) checks recent unpaid holds that have an order and confirms any that were paid. Paid after the hold ran out and the slot filled: Rejected, "Refund needed" alert with the payment ID. Paid twice: the first payment counts; the second is noted for a refund and alerted.
+- Tab closed right after paying: the timer job (every 10 minutes) checks recent unpaid holds that have an order and confirms any that were paid. Paid after the hold ran out and the slot filled: Rejected, the parent is told the team will contact them, and an "Action needed" alert goes out with the payment ID. Paid twice: the first payment counts; the second is noted for a refund and alerted.
 
 ## 6. Statuses
 
@@ -139,7 +139,7 @@ All emails are sent from **hello.lilhoppers@gmail.com**. The backend runs under 
 | Booking confirmed | Only after an admin verifies the payment. If it was marked Verified in the sheet before the parent sent their details, it goes out the moment they submit (their details are saved, the ticket page shows "Confirmed", and no "payment being checked" email is sent) | Booking ID, slot, date, venue and map link, children, what each ticket admits, itemized amount, amount received, and the **entry QR** ("Show this QR at the entrance", with the booking ID and who it lets in) |
 | Payment not verified | When an admin rejects the booking (admin page or sheet) | That the payment couldn't be verified, and a request to email the payment screenshot to hello.lilhoppers@gmail.com with the booking ID |
 | **New booking alert** (to Lil' Hoppers, `CONFIG.ALERT_EMAIL`, default hello.lilhoppers@gmail.com) | Each booking submitted (once) | Subject "New booking LH-XXXXX · slot · N kids · ₹total"; parent, phone with a WhatsApp link, email, children, add-ons, total and deal code, the screenshot check, and links to the screenshot, the admin page and the sheet |
-| **Refund needed alert** (same address) | A payment submitted after the hold ran out and the slot filled up | Same details, flagged for a refund |
+| **Action needed alert** (same address) | A payment that arrives after the hold ran out and the slot filled up | Same details; the parent was told the team will contact them (no automatic refund) |
 
 Alerts are skipped when fewer than 25 of the day's ~100 Gmail script emails are left, so parents' emails always go first.
 
@@ -227,5 +227,5 @@ The admin page is protected by a passcode stored on the server. It shows:
 
 1. Confirm the 20-minute payment hold (section 3, rule 8).
 2. Personal UPI IDs can hit app limits or warnings when a payment link includes the amount. Do one real test payment from GPay, PhonePe and Paytm before launch, and consider a merchant UPI ID.
-3. Refund policy wording for rejected or duplicate payments.
+3. Refunds: none (terms & conditions); a cancelled event moves to another day. Payments after a slot filled up, or paid twice, come to hello.lilhoppers as alerts to handle by hand.
 4. Parental consent for the photos of children used on the site.

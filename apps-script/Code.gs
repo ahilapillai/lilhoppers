@@ -17,8 +17,8 @@ var CONFIG = {
   UPI_PAYEE: 'Lil Hoppers',
   SENDER_EMAIL: 'hello.lilhoppers@gmail.com',
   SENDER_NAME: "Lil' Hoppers",
-  // A short "new booking" alert goes here for every booking submitted (and a "refund needed" alert when a
-  // payment arrives after the slot filled up). Add more addresses with commas, e.g. 'a@x.com, b@y.com'.
+  // A short "new booking" alert goes here for every booking submitted (and an "action needed" alert when a
+  // payment arrives after the slot filled up: no automatic refund, Lil' Hoppers contacts the parent). Add more addresses with commas, e.g. 'a@x.com, b@y.com'.
   // Empty = no alerts.
   ALERT_EMAIL: 'hello.lilhoppers@gmail.com',
   HOLD_MINUTES: 20,
@@ -428,9 +428,9 @@ function apiSubmitBooking(p) {
       if (!slot || used + Number(b.children) > slot.capacity) {
         details['Status'] = STATUS.REJECTED;
         details['Payment Status'] = PAYMENT.PENDING;
-        details['Rejection Reason'] = 'Slot full after hold expired — refund due';
+        details['Rejection Reason'] = 'Slot full after hold expired — contact the parent';
         updateBooking_(row.rowIndex, details);
-        return { alertFor: findBooking_(readBookings(), bookingId).b, ok: false, code: 'FULL_AFTER_EXPIRY', error: 'Sorry, your 20-minute hold ran out and ' + (slot ? slot.label : 'the slot') + ' filled up. We have saved your payment details and will refund you. We will contact you at ' + det.email + '.' };
+        return { alertFor: findBooking_(readBookings(), bookingId).b, ok: false, code: 'FULL_AFTER_EXPIRY', error: 'Sorry, your 20-minute hold ran out and ' + (slot ? slot.label : 'the slot') + ' filled up in the meantime. We have your payment details, and the Lil\' Hoppers team will contact you at ' + det.email + ' to sort out your booking.' };
       }
     }
     details['Status'] = STATUS.PENDING;
@@ -442,7 +442,7 @@ function apiSubmitBooking(p) {
   });
 
   if (outcome.alertFor) {
-    try { sendBookingAlert_(outcome.alertFor, true); } catch (err) { console.error('Refund alert failed: ' + err); }
+    try { sendBookingAlert_(outcome.alertFor, true); } catch (err) { console.error('Action-needed alert failed: ' + err); }
     delete outcome.alertFor;
   }
   if (!outcome.ok || !outcome.booking) return outcome;
@@ -784,15 +784,15 @@ function confirmRazorpayPayment_(keys, bookingId, orderId, paymentId) {
     if (String(b.rzpPaymentId) === paymentId) return { ok: true, booking: b, again: true };
     var notes = [];
     if (keys.test) notes.push('Razorpay TEST payment (no real money). Delete this row when you have finished testing.');
-    // Paid twice (two tabs, or paid by UPI and verified by hand first): keep the first, flag the second for a refund.
+    // Paid twice (two tabs, or paid by UPI and verified by hand first): keep the first, flag the second for Lil' Hoppers.
     if (b.status === STATUS.VERIFIED) {
-      var dup = 'Second payment received: ' + paymentId + ' (' + rupees(paid) + '). Refund it from the Razorpay dashboard.';
+      var dup = 'Second payment received: ' + paymentId + ' (' + rupees(paid) + '). Please check with the parent.';
       updateBooking_(row.rowIndex, { 'Admin Notes': appendNote_(b.adminNotes, notes.concat([dup]).join('\n')) });
       return { ok: true, booking: findBooking_(readBookings(), bookingId).b, again: true, duplicate: dup };
     }
     var fields = { 'Payment Method': method, 'Razorpay Order ID': orderId, 'Razorpay Payment ID': paymentId };
     if (upiRef && !b.utr) fields['UPI Transaction ID'] = String(upiRef);
-    // Paid after the hold ran out: keep the booking only if the places are still free; otherwise it needs a refund.
+    // Paid after the hold ran out: keep the booking only if the places are still free; otherwise Lil' Hoppers is alerted to sort it out.
     if (!(b.status === STATUS.AWAITING && holdIsLive(b, now))) {
       expireHolds_(rows, now);
       var allSlots = readSlots();
@@ -803,10 +803,10 @@ function confirmRazorpayPayment_(keys, bookingId, orderId, paymentId) {
         fields['Status'] = STATUS.REJECTED;
         fields['Payment Status'] = PAYMENT.PENDING;
         fields['Verified Amount'] = paid;
-        fields['Rejection Reason'] = 'Slot full after hold expired — refund due';
+        fields['Rejection Reason'] = 'Slot full after hold expired — contact the parent';
         if (notes.length) fields['Admin Notes'] = appendNote_(b.adminNotes, notes.join('\n'));
         updateBooking_(row.rowIndex, fields);
-        return { ok: false, alertFor: findBooking_(readBookings(), bookingId).b, code: 'FULL_AFTER_EXPIRY', error: 'Sorry, your 20-minute hold ran out and ' + (slot ? slot.label : 'the slot') + ' filled up before your payment came through. We will refund you in full. We will contact you at ' + (b.email || 'your email') + '.' };
+        return { ok: false, alertFor: findBooking_(readBookings(), bookingId).b, code: 'FULL_AFTER_EXPIRY', error: 'Sorry, your 20-minute hold ran out and ' + (slot ? slot.label : 'the slot') + ' filled up before your payment came through. We have your payment, and the Lil\' Hoppers team will contact you at ' + (b.email || 'your email') + ' to sort out your booking.' };
       }
     }
     if (Math.abs(paid - Number(b.expectedTotal)) > 0.5) notes.push('Paid ' + rupees(paid) + ' online; the booking total is ' + rupees(b.expectedTotal) + '.');
@@ -821,7 +821,7 @@ function confirmRazorpayPayment_(keys, bookingId, orderId, paymentId) {
   });
 
   if (outcome.alertFor) {
-    try { sendBookingAlert_(outcome.alertFor, true); } catch (err) { console.error('Refund alert failed: ' + err); }
+    try { sendBookingAlert_(outcome.alertFor, true); } catch (err) { console.error('Action-needed alert failed: ' + err); }
     delete outcome.alertFor;
   }
   if (!outcome.ok) return outcome;
@@ -1090,7 +1090,7 @@ function sendBookingAlert_(b, refund, problem) {
   var online = !!b.rzpPaymentId;
   var test = /test/i.test(String(b.paymentMethod || ''));
   var subject = (test ? '[TEST] ' : '') + (refund
-    ? 'Refund needed: ' + b.bookingId + ' paid after ' + b.slotTime + ' filled up (' + rupees(a.total) + ')'
+    ? 'Action needed: ' + b.bookingId + ' paid after ' + b.slotTime + ' filled up (' + rupees(a.total) + ')'
     : problem ? 'Check booking ' + b.bookingId + ': paid twice'
     : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total) + (online ? ' · paid online' : ''));
   var row = function (k, v) { return '<tr><td style="padding:5px 12px 5px 0;color:#5E5470;vertical-align:top">' + k + '</td><td style="padding:5px 0">' + v + '</td></tr>'; };
@@ -1099,7 +1099,7 @@ function sendBookingAlert_(b, refund, problem) {
   if (a.giftQty) extras.push(a.giftQty + (a.giftQty === 1 ? ' Santa gift' : ' Santa gifts') + (b.giftNames ? ' (for ' + b.giftNames + ')' : ''));
   var html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#2A1D45;max-width:560px">' +
     (refund
-      ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>This parent paid after their 20-minute hold ran out, and the slot is now full.</strong> The booking is saved as Rejected. Please refund them' + (online ? ' (Razorpay dashboard → Payments → ' + escapeHtml_(b.rzpPaymentId) + ' → Refund)' : '') + ', or raise the slot\'s capacity and verify it.</p>'
+      ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>This parent paid after their 20-minute hold ran out, and the slot is now full.</strong> The booking is saved as Rejected, and the parent was told the Lil\' Hoppers team will contact them' + (b.email ? ' at ' + escapeHtml_(b.email) : '') + '. Please get in touch with them. To give them the place, raise the slot\'s capacity in the Slots sheet and set the booking to Verified.</p>'
       : problem
       ? '<p style="padding:12px 14px;background:#FDEEEC;border-radius:10px;color:#9F2A1E"><strong>' + escapeHtml_(problem) + '</strong></p>'
       : online

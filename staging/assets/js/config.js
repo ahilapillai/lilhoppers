@@ -11,6 +11,13 @@ window.LH_CONFIG = {
     CHILD_TICKET: 799, EXTRA_PARENT: 199, SANTA_GIFT: 299, BOOKING_FEE: 39,
     GROUP_DEALS: [{ code: 'LILHOP2', minChildren: 2, childPrice: 699 }]
   },
+  SLOTS: [
+    { id: 'S1', label: 'Slot 1', time: '2:00 PM – 3:30 PM' },
+    { id: 'S2', label: 'Slot 2', time: '4:00 PM – 5:30 PM' },
+    { id: 'S3', label: 'Slot 3', time: '6:00 PM – 7:30 PM' }
+  ],
+  // Like the live site (Razorpay). Staging is demo mode, so its links add ?pay=razorpay to play the payment window.
+  ONLINE_PAYMENTS: true,
   MAX_CHILDREN: 10,
   HOLD_MINUTES: 20,
   EVENT_DATE: 'Sat, 12 Dec 2026',

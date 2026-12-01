@@ -79,6 +79,10 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-price{flex:0 0 auto;font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:19px;text-align:right;white-space:nowrap}
 .bk-price small{display:block;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700;color:#D2C8E6}
 .bk-gift-qty{display:flex;align-items:center;gap:12px;padding-left:36px;font-weight:700}
+.bk-gift-names{display:flex;flex-direction:column;gap:12px;padding-left:36px}
+.bk-gift-names .bk-field label{color:#FFF8EC}
+.bk-gift-names .bk-field small{color:#BFB3D9}
+@media (max-width:480px){.bk-gift-names,.bk-gift-qty{padding-left:0}}
 .bk-gift-qty select{min-height:44px;padding:0 36px 0 14px;border-radius:12px;border:1.5px solid rgba(255,255,255,.3);background:#2A1857;color:#FFF8EC;font:inherit;font-weight:800}
 
 /* summary */
@@ -99,11 +103,12 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-link{min-height:44px;border:0;background:transparent;color:#FCD419;font:inherit;font-weight:800;font-size:15px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .bk-link-dark{color:#6A47A8;width:100%}
 .bk-chip{min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:transparent;color:#FFF8EC;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
-.bk-consent{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.35;color:#D2C8E6;cursor:pointer}
-.bk-consent input{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:#FCD419;cursor:pointer}
+/* Kept quiet on purpose: a small, light line that doesn't pull attention from Pay. */
+.bk-consent{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400;line-height:1.35;color:rgba(230,221,247,.6);cursor:pointer}
+.bk-consent input{flex:0 0 14px;width:14px;height:14px;margin:0;accent-color:#9E8CC4;opacity:.8;cursor:pointer}
 .bk-consent.bk-nudge{color:#FFB4AB}
 .bk-consent.bk-nudge input{outline:2px solid #FE8278;outline-offset:2px;border-radius:4px}
-.bk-consent-link{padding:0;border:0;background:none;color:#FCD419;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.bk-consent-link{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:400;text-decoration:underline;text-decoration-color:rgba(230,221,247,.35);text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer}
 .bk-sheet{width:min(440px,calc(100vw - 32px));max-width:none;padding:28px 28px 24px;border:0;border-radius:24px;background:#FFF8EC;color:#1E1236;box-shadow:0 24px 80px rgba(0,0,0,.5)}
 .bk-sheet::backdrop{background:rgba(10,5,24,.6)}
 .bk-sheet h2{margin:0 36px 10px 0;font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:24px}
@@ -138,6 +143,14 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-updating{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;padding:8px 16px;border-radius:999px;background:#FFF8EC;color:#4E2F92;font-weight:800;font-size:14px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .bk-paybox .bk-upi{margin-top:0}
 @media (hover:hover) and (pointer:fine){.bk-onphone{display:none}}
+/* Paying online (Razorpay) instead of the UPI QR: the panel shows a Pay button; the QR parts are hidden. */
+.bk-paybox.is-online .bk-qr-only,.bk-paybox:not(.is-online) .bk-online-only{display:none !important}
+.bk-online{display:flex;flex-direction:column;gap:10px}
+.bk-online-note{margin:0;font-size:14px}
+.bk-pay-status{margin:0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.12);color:#FFF8EC;font-size:15px;font-weight:700;line-height:1.45;text-align:center}
+.bk-pay-status[hidden]{display:none}
+.bk-proof[hidden],.bk-link[hidden]{display:none}
+.bk-pay-status.is-error{background:#FDEEEC;color:#9F2A1E;text-align:left}
 .bk-error{margin:0;background:#FDEEEC;color:#9F2A1E;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:700;line-height:1.45}
 .bk-note{margin:6px 0 0;max-width:228px;text-align:center;font-size:14px;line-height:1.5;color:#FCE58A}
 .bk-pay-head{display:flex;flex-direction:column;gap:4px}
@@ -239,3 +252,15 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 @keyframes bk-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.bk-check[data-state="checking"] .bk-check-icon{animation:none}}
 .bk-wa{color:#FCD419;font-weight:800;white-space:nowrap}
+/* Paid online: "We've received your payment" */
+.bk-paid{align-items:center}
+.bk-paid-icon{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#FCD419;color:#2A1A55;box-shadow:0 10px 30px rgba(252,212,25,.35);margin-bottom:6px}
+.bk-paid-email{color:#fff;overflow-wrap:anywhere}
+.bk-paid-card{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:2px;padding:10px 24px}
+.bk-paid-line{margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px dashed rgba(255,255,255,.18);font-size:16px}
+.bk-paid-line:last-child{border-bottom:0}
+.bk-paid-line[hidden]{display:none}
+.bk-paid-line > span{color:#BFB3D9;white-space:nowrap}
+.bk-paid-line strong{text-align:right;font-weight:700}
+.bk-paid-line a{color:#FCD419}
+.bk-paid-help{max-width:520px;margin:20px auto 0;text-align:center;font-size:15px}

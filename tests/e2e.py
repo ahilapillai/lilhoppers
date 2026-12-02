@@ -21,7 +21,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
             if 'lh_analytics_test=1' in (self.headers.get('Cookie') or ''):
                 src = re.sub(r"ANALYTICS:\s*\{[^}]*\}", "ANALYTICS: { GA4_ID: 'G-TEST123', CLARITY_ID: 'clartest1', HOTJAR_ID: '', CONTENTSQUARE_ID: '', META_PIXEL_ID: '123456789012345' }", src)
             else:
-                src = re.sub(r"META_PIXEL_ID:\s*'[^']*'", "META_PIXEL_ID: ''", src)  # demo mode: the live Pixel stays off in other tests
+                # demo mode: the live Meta Pixel and Clarity project stay off in other tests
+                src = re.sub(r"(META_PIXEL_ID|CLARITY_ID|GA4_ID):\s*'[^']*'", r"\1: ''", src)
             body = re.sub(r"API_URL:\s*'[^']*'", "API_URL: ''", src).encode('utf-8')
             self.send_response(200); self.send_header('Content-Type', 'application/javascript'); self.send_header('Content-Length', str(len(body))); self.end_headers()
             self.wfile.write(body); return

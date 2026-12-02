@@ -50,6 +50,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 @media (max-width:720px){
 [data-cta="hero"]{position:fixed!important;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:70;min-height:64px!important;padding:0 24px!important;font-size:22px!important;box-shadow:0 5px 0 #B89400,0 14px 36px rgba(10,4,24,.6)!important}
 .lh-cta-stack p{width:auto!important;min-width:0!important}
-body{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+body:not(.bk-body){padding-bottom:calc(92px + env(safe-area-inset-bottom))}
 [data-cta="tickets"]{display:none!important}
+}
+
+/* Phones: "Christmas Carnival" on one line, "for kids" on the next; the tree scaled to sit above the sticky Book tickets button. */
+@media (max-width:720px){
+.lh-hero{gap:18px}
+.lh-hero-text{gap:16px}
+.lh-hero-text h1{font-size:clamp(28px,9.2vw,46px)!important}
+.lh-hero-text h1>span:first-child{white-space:nowrap}
+.lh-tree-stage{width:clamp(170px,min(80vw,calc((100svh - 460px) * 0.829)),330px)}
 }

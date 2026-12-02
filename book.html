@@ -24,14 +24,9 @@
 </head>
 <body class="bk-body">
 <div class="bk-page">
-<div aria-hidden="true" class="bk-garland">
-<svg viewBox="0 0 1440 64" preserveAspectRatio="none"><path d="M0 6 Q120 86 240 6 Q360 86 480 6 Q600 86 720 6 Q840 86 960 6 Q1080 86 1200 6 Q1320 86 1440 6" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2" vector-effect="non-scaling-stroke"></path></svg>
-<template data-list="bulbs" data-as="b"><span class="lh-bulb" style="left: {{b.left}}; top: {{b.top}}; color: {{b.color}}; animation-duration: {{b.dur}}; animation-delay: {{b.delay}}"></span></template>
-</div>
-
 <header class="bk-header">
-<a href="index.html" aria-label="Lil' Hoppers home"><img src="assets/img/logo.png" alt="Lil' Hoppers" class="bk-logo"></a>
-<a href="index.html" class="bk-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Back to the carnival</a>
+<a href="index.html" aria-label="Lil' Hoppers home"><img src="assets/img/logo-320.webp" alt="Lil' Hoppers" class="bk-logo"></a>
+<a href="index.html" class="bk-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Home</a>
 </header>
 
 <main class="bk-main" id="main">
@@ -45,10 +40,8 @@
 
 <!-- STEP 1: choose & pay -->
 <section id="step-choose" class="bk-step" aria-labelledby="chooseTitle">
-<div class="bk-intro">
-<p class="bk-eyebrow">Christmas Carnival · Sat 12 Dec</p>
+<div class="bk-intro bk-intro-tight">
 <h1 id="chooseTitle">Book your tickets</h1>
-<p class="bk-sub">Each child ticket is ₹899 and includes one parent.</p>
 </div>
 <div class="bk-grid">
 <div class="bk-col">
@@ -84,10 +77,6 @@
 <span class="bk-addon-text"><span class="bk-addon-name">Personalised Gift from Santa <span class="bk-tag">Optional</span></span><span class="bk-addon-desc">Santa hands your child a gift made just for them.</span></span>
 <span class="bk-price">₹299 <small>per child</small></span>
 </label>
-<div class="bk-gift-qty" id="giftQtyRow" hidden>
-<label for="giftQty">How many gifts?</label>
-<select id="giftQty"></select>
-</div>
 <div class="bk-gift-names" id="giftNames" hidden data-clarity-mask="true" data-hj-suppress data-cs-mask></div>
 </div>
 </fieldset>
@@ -104,18 +93,23 @@
 </div>
 
 <aside class="bk-card bk-summary" id="chooseCard" aria-labelledby="sumTitle">
-<h2 id="sumTitle">Order summary</h2>
+<h2 id="sumTitle"><button type="button" class="bk-sum-toggle" id="sumToggle" aria-expanded="false" aria-controls="sumBody"><span>Order summary</span><span class="bk-sum-peek"><span id="sumPeek">₹0</span><svg class="bk-sum-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span></button></h2>
+<div class="bk-sum-body" id="sumBody">
 <p class="bk-muted bk-slotline" id="chooseSlotLine" hidden></p>
 <dl class="bk-lines" id="chooseLines"></dl>
 <div class="bk-total"><span>Total</span><strong id="chooseTotal">₹0</strong></div>
+</div>
+<div class="bk-paybar" id="payBar">
+<p class="bk-error" id="chooseError" role="alert" hidden></p>
+<p class="bk-pay-status" id="payStatus" role="status" aria-live="polite" hidden></p>
 <label class="bk-consent" id="consentRow"><input type="checkbox" id="photoOk" checked><span>I agree to the <button type="button" class="bk-consent-link" id="consentInfo" aria-haspopup="dialog">terms &amp; conditions</button></span></label>
 <button type="button" class="bk-btn" id="toPay"><span>Pay <span id="toPayAmount">₹0</span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
-<p class="bk-error" id="chooseError" role="alert" hidden></p>
+<button type="button" class="bk-btn" id="payOnline" hidden><span>Pay <span id="payOnlineAmount"></span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></button>
+<button type="button" class="bk-btn" id="paid" hidden>Payment done<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
 <div class="bk-paybox" id="payPanel" hidden>
 <p class="bk-paybox-head"><span>Booking <strong data-fill="bookingId"></strong></span><span>Held for <strong id="countdown">20:00</strong></span></p>
 <div class="bk-online bk-online-only">
-<button type="button" class="bk-btn" id="payOnline"><span>Pay <span id="payOnlineAmount"></span></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></button>
-<p class="bk-pay-status" id="payStatus" role="status" aria-live="polite" hidden></p>
 <p class="bk-muted bk-center bk-online-note">UPI, cards &amp; netbanking · secure payment by Razorpay</p>
 </div>
 <div class="bk-qr-wrap bk-qr-only">
@@ -131,7 +125,6 @@
 <p class="bk-muted bk-center">Paying on this phone? Save the QR, then in GPay, PhonePe or Paytm tap <strong>Scan</strong> and pick it from your gallery. Or copy the UPI ID and pay <strong id="payTotalNote"></strong>.</p>
 </div>
 <p class="bk-error" id="holdExpired" role="alert" hidden><span class="bk-qr-only">Your 20-minute hold has run out. If you've already paid, tap Payment done and share your proof. We'll keep your booking if the places are still free. If you haven't paid yet, </span><span class="bk-online-only">Your 20-minute hold has run out, so please </span><button type="button" class="bk-link bk-link-inline" id="changeBooking">start again</button>.</p>
-<button type="button" class="bk-btn bk-qr-only" id="paid">Payment done<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
 <p class="bk-muted bk-center bk-qr-only">Tap this once your payment has gone through.</p>
 </div>
 </aside>
@@ -147,7 +140,7 @@
 </div>
 <form class="bk-ticket" id="detailsForm" novalidate>
 <div class="bk-ticket-top">
-<div class="bk-ticket-head"><img src="assets/img/logo.png" alt="Lil' Hoppers" class="bk-ticket-logo"><div class="bk-admit"><span>Admit</span><strong data-fill="admit"></strong></div></div>
+<div class="bk-ticket-head"><img src="assets/img/logo-320.webp" alt="Lil' Hoppers" class="bk-ticket-logo"><div class="bk-admit"><span>Admit</span><strong data-fill="admit"></strong></div></div>
 <p class="bk-ticket-title">Christmas Carnival</p>
 <p class="bk-ticket-meta"><span>Sat 12 Dec</span><span data-fill="slotTime"></span><span>Vata Vriksha, Indiranagar</span><span data-fill="total"></span></p>
 </div>
@@ -188,7 +181,7 @@
 </div>
 <article class="bk-ticket" aria-label="Your ticket">
 <div class="bk-ticket-top">
-<div class="bk-ticket-head"><img src="assets/img/logo.png" alt="Lil' Hoppers" class="bk-ticket-logo"><div class="bk-admit"><span>Admit</span><strong data-fill="admit"></strong></div></div>
+<div class="bk-ticket-head"><img src="assets/img/logo-320.webp" alt="Lil' Hoppers" class="bk-ticket-logo"><div class="bk-admit"><span>Admit</span><strong data-fill="admit"></strong></div></div>
 <p class="bk-ticket-title">Christmas Carnival</p>
 <p class="bk-ticket-meta"><span>Sat 12 Dec</span><span data-fill="slotTime"></span><span>Vata Vriksha, Indiranagar</span></p>
 </div>
@@ -252,7 +245,6 @@
 <script src="assets/js/pricing.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/vendor/qrcode.js"></script>
-<script src="assets/js/festive.js"></script>
 <script src="assets/js/shotcheck.js"></script>
 <script src="assets/js/book.js"></script>
 <script src="assets/js/favicon.js"></script>

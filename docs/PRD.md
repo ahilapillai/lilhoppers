@@ -229,3 +229,9 @@ The admin page is protected by a passcode stored on the server. It shows:
 2. Personal UPI IDs can hit app limits or warnings when a payment link includes the amount. Do one real test payment from GPay, PhonePe and Paytm before launch, and consider a merchant UPI ID.
 3. Refunds: none (terms & conditions); a cancelled event moves to another day. Payments after a slot filled up, or paid twice, come to hello.lilhoppers as alerts to handle by hand.
 4. Parental consent for the photos of children used on the site.
+
+
+## Mobile layout and speed (Dec 2)
+
+- **Homepage:** no "Book tickets" text link in the header; the yellow **Book tickets ₹899** button is fixed to the bottom of the screen on phones (≤720px) the whole way down (the second yellow button in the Tickets section is hidden on phones). Phones show the tree picture instead of the 3D tree, and don't download three.js: on a mid-range Android the 3D tree froze the page for several seconds while it built. Lighter images (logo 16 KB, Santa 31 KB, cookie 34 KB, phone tree 72 KB).
+- **Booking page:** no lights; header is the logo and "‹ Home"; the intro is just "Book your tickets". Slots are three compact buttons in one row showing the start time (2:00 PM · 4:00 PM · 6:00 PM; the full time is in the summary). On phones (≤860px) the order summary folds to "Order summary ₹total ⌄" (tap to open; closed at first) and the terms line + Pay button stay at the bottom of the screen; "How many children?" and the stepper share one row. The Santa gift is per child: ticking it adds a gift and a required name field for every child (no "How many gifts?").

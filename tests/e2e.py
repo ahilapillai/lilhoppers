@@ -514,6 +514,17 @@ with sync_playwright() as p:
     check('Kavi, Ira' in gp.inner_text('#step-paid') and 'Santa gift for' in gp.inner_text('#step-paid'), 'gift names: the payment-received screen shows who the gifts are for')
     gdb = gp.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.email === 'gift@example.com').pop()")
     check(gdb['giftNames'] == 'Kavi, Ira' and gdb['giftQty'] == 2, 'gift names: saved with the booking (%s)' % gdb.get('giftNames'))
+    # Gift added after the first Pay, and its name typed while that update is still on its way (the real backend takes
+    # a few seconds): the name must still be saved before the payment, not only shown on the payment-received screen.
+    sp = rc.new_page(); sp.goto(BASE + '/book.html?pay=razorpay'); sp.wait_for_selector('.bk-slot')
+    sp.evaluate("""() => { const orig = window.LH_API.call; window.LH_API.call = (a, p) => a === 'createHold' ? new Promise(r => setTimeout(() => r(orig(a, p)), 2500)) : orig(a, p); }""")
+    sp.click('.bk-slot >> nth=1'); sp.fill('#email', 'slow@example.com'); sp.fill('#phone', '9845044444')
+    sp.evaluate("window.LH_DEMO_PAY = 'dismiss'"); sp.click('#toPay'); sp.wait_for_selector('#payOnline:not([hidden])', timeout=8000)
+    sp.check('#giftOn'); sp.wait_for_timeout(1000); sp.fill('#giftName0', 'Aarav'); sp.wait_for_timeout(2800)
+    sp.evaluate("window.LH_DEMO_PAY = 'pay'"); sp.click('#payOnline'); sp.wait_for_selector('#step-paid:not([hidden])', timeout=12000)
+    sdb = sp.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.email === 'slow@example.com').pop()")
+    check(sdb['giftNames'] == 'Aarav' and sdb['giftQty'] == 1 and sdb['paymentStatus'] == 'Verified',
+          'gift names: a name typed while a slow update is on its way is still saved before paying (%s)' % sdb.get('giftNames'))
     # without ?pay=razorpay the page keeps the QR (test keys)
     q = rc.new_page(); q.goto(BASE + '/book.html'); q.wait_for_selector('.bk-slot')
     q.evaluate("sessionStorage.clear()"); q.goto(BASE + '/book.html'); q.wait_for_selector('.bk-slot')

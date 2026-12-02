@@ -2,6 +2,7 @@
 (function () {
   var P = window.LH_PRICING;
   var API = window.LH_API;
+  var cfg = window.LH_CONFIG || {};
   var $ = function (id) { return document.getElementById(id); };
   var KEY = 'lh_admin_pass';
   // Staff browsers aren't counted in analytics or recorded (see assets/js/analytics.js).
@@ -72,11 +73,24 @@
       '<span>Arrived so far: <strong>' + arrived + '</strong> ' + (arrived === 1 ? 'child' : 'children') + '</span>';
   }
 
+  /* Bookings that came through a partner's link (lilhoppers.co/bhuvya), paid ones only. */
+  function partnerTotals() {
+    var by = {};
+    data.bookings.forEach(function (b) {
+      if (!b.ref || b.status !== 'Verified') return;
+      var x = by[b.ref] || (by[b.ref] = { bookings: 0, kids: 0, total: 0 });
+      x.bookings++; x.kids += Number(b.children) || 0; x.total += Number(b.verifiedAmount || b.expectedTotal) || 0;
+    });
+    return Object.keys(by).map(function (name) {
+      var x = by[name];
+      return ' · <span class="ad-ref">Via ' + esc(name) + ': <strong>' + x.bookings + '</strong> ' + (x.bookings === 1 ? 'booking' : 'bookings') + ', ' + x.kids + (x.kids === 1 ? ' kid' : ' kids') + ', ' + P.rupees(x.total) + '</span>';
+    }).join('');
+  }
+
   function renderSlots() {
     renderDoor();
     var t = data.totals;
-    $('totals').innerHTML = 'Children counted: <strong>' + t.counted + '</strong> of <strong>' + t.capacity + '</strong>' +
-      (t.capacity !== 100 ? ' <span class="ad-bad">(total capacity is ' + t.capacity + ', not 100)</span>' : '');
+    $('totals').innerHTML = 'Children counted: <strong>' + t.counted + '</strong> of <strong>' + t.capacity + '</strong>' + partnerTotals();
     var box = $('slots');
     box.innerHTML = '';
     data.slots.forEach(function (s) {
@@ -128,7 +142,7 @@
       if (st !== 'active' && st !== 'all' && status.indexOf(st) !== 0) return false;
       if (sl !== 'all' && b.slotId !== sl) return false;
       if (q) {
-        var hay = [b.bookingId, b.parentName, b.email, b.phone, b.childNames, b.utr].join(' ').toLowerCase();
+        var hay = [b.bookingId, b.parentName, b.email, b.phone, b.childNames, b.utr, b.ref].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -152,7 +166,8 @@
 
   function breakdown(b) {
     var each = Number(b.children) ? Number(b.ticketSubtotal) / Number(b.children) : data.prices.CHILD_TICKET;
-    var deal = (data.prices.GROUP_DEALS || []).filter(function (d) { return d.childPrice === each; })[0];
+    var pa = b.ref && (cfg.PARTNERS || {})[String(b.ref).toLowerCase()];
+    var deal = pa && pa.childPrice === each ? pa : (data.prices.GROUP_DEALS || []).filter(function (d) { return d.childPrice === each; })[0];
     var rows = '<dt>Tickets ' + b.children + ' × ' + P.rupees(each) + (deal ? ' (' + esc(deal.code) + ')' : '') + '</dt><dd>' + money(b.ticketSubtotal) + '</dd>' +
       '<dt>Extra parent</dt><dd>' + (b.extraParent === 'Yes' ? money(b.extraParentCharge) : '—') + '</dd>' +
       '<dt>Santa gift × ' + (Number(b.giftQty) || 0) + (b.giftNames ? ' (for ' + esc(b.giftNames) + ')' : '') + '</dt><dd>' + money(b.giftSubtotal) + '</dd>';
@@ -180,7 +195,7 @@
       if (b.status === 'Pending Verification') actions = '<button class="ad-btn ad-btn-sm" data-act="verify" data-i="' + i + '">Send confirmation</button>';
       if (b.status === 'Pending Verification' || b.status === 'Verified' || /^Awaiting/.test(b.status)) actions += '<button class="ad-btn ad-btn-sm ad-btn-ghost" data-act="reject" data-i="' + i + '">Reject</button>';
       return '<tr>' +
-        '<td><span class="ad-id">' + esc(b.bookingId) + '</span><small>' + esc(when(b.createdAt)) + '</small></td>' +
+        '<td><span class="ad-id">' + esc(b.bookingId) + '</span><small>' + esc(when(b.createdAt)) + '</small>' + (b.ref ? '<span class="ad-check ad-c-ref">via ' + esc(b.ref) + '</span>' : '') + '</td>' +
         '<td>' + esc(slot ? slot.label : b.slotId) + '<small>' + esc(b.slotTime) + '</small></td>' +
         '<td>' + (esc(b.parentName) || '<small>Not given yet</small>') + (b.email ? '<small><a href="mailto:' + esc(b.email) + '">' + esc(b.email) + '</a></small>' : '') + (b.phone ? '<small>' + esc(b.phone) + '</small>' : '') + '</td>' +
         '<td><strong>' + esc(b.children) + '</strong><small>' + esc(b.childNames) + '</small></td>' +

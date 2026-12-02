@@ -74,7 +74,8 @@
     if ((isAdmin || isStaff) && p.passcode !== 'demo') return { ok: false, code: 'UNAUTHORISED', error: 'Wrong passcode. In demo mode the passcode is "demo".' };
     if (p.action === 'availability') {
       var u0 = usage(db, now);
-      out = { ok: true, prices: cfg.PRICES, maxChildren: cfg.MAX_CHILDREN, holdMinutes: cfg.HOLD_MINUTES,
+      var pa = partner(p.ref);
+      out = { ok: true, prices: pricesFor(p.ref), partner: pa ? { name: pa.name, childPrice: pa.childPrice } : null, maxChildren: cfg.MAX_CHILDREN, holdMinutes: cfg.HOLD_MINUTES,
         slots: db.slots.map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: u0[s.id].total >= s.capacity }; }) };
     } else if (p.action === 'createHold') {
       var slot = db.slots.filter(function (s) { return s.id === p.slotId; })[0];
@@ -98,12 +99,13 @@
       if (prev) prev.status = 'Awaiting Payment';
       if (used >= slot.capacity) { save(db); return { ok: false, code: 'SOLD_OUT', error: slot.label + ' is sold out. Please choose another slot.' }; }
       if (used + n > slot.capacity) { save(db); return { ok: false, code: 'NOT_ENOUGH_PLACES', error: "There aren't enough places left in " + slot.label + ' for ' + n + ' children. Try another slot or fewer children.' }; }
-      var a = P.computeAmounts(cfg.PRICES, n, p.extraParent === true, g);
+      var refName = partner(p.ref) ? partner(p.ref).name : (prev && prev.ref) || '';
+      var a = P.computeAmounts(pricesFor(refName), n, p.extraParent === true, g);
       if (prev) db.bookings.splice(db.bookings.indexOf(prev), 1);
       var id = prev ? prev.bookingId : 'LH-DEMO' + Math.floor(100 + Math.random() * 900);
       var b = { bookingId: id, createdAt: new Date(now).toISOString(), slotId: slot.id, slotTime: slot.time, children: n, childNames: '', parentName: '', email: em, phone: ph,
         extraParent: a.extraParent ? 'Yes' : 'No', extraParentCharge: a.extraParentCharge, ticketSubtotal: a.ticketSubtotal, giftQty: a.giftQty, giftSubtotal: a.giftSubtotal,
-        giftNames: gn ? gn.join(', ') : (prev && prev.giftNames) || '', expectedTotal: a.total, utr: '', screenshotUrl: '', status: 'Awaiting Payment', paymentStatus: 'Not paid', verifiedAmount: '', verifiedAt: '',
+        giftNames: gn ? gn.join(', ') : (prev && prev.giftNames) || '', ref: refName, expectedTotal: a.total, utr: '', screenshotUrl: '', status: 'Awaiting Payment', paymentStatus: 'Not paid', verifiedAmount: '', verifiedAt: '',
         holdExpiresAt: new Date(now + cfg.HOLD_MINUTES * 60000).toISOString(), submittedAt: '', rejectionReason: '', adminNotes: '' };
       db.bookings.push(b);
       out = { ok: true, bookingId: id, slot: { id: slot.id, label: slot.label, time: slot.time }, amounts: a, holdExpiresAt: b.holdExpiresAt,
@@ -126,7 +128,7 @@
         vp.rzpPaymentId = p.razorpay_payment_id; vp.paymentMethod = 'Razorpay (demo) · UPI';
       }
       out = { ok: true, bookingId: vp.bookingId, status: vp.status, paymentStatus: vp.paymentStatus, slot: { id: vp.slotId, time: vp.slotTime },
-        amounts: P.computeAmounts(cfg.PRICES, vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
+        amounts: P.computeAmounts(pricesFor(vp.ref), vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
     } else if (p.action === 'submitBooking') {
       var s = find(db, p.bookingId);
       if (!s) return { ok: false, code: 'NOT_FOUND', error: 'We could not find this booking. Please start again.' };
@@ -144,7 +146,7 @@
         s.status = 'Pending Verification'; s.paymentStatus = 'Pending'; s.submittedAt = new Date(now).toISOString();
       }
       out = { ok: true, bookingId: s.bookingId, status: s.status, paymentStatus: s.paymentStatus, slot: { id: s.slotId, time: s.slotTime },
-        amounts: P.computeAmounts(cfg.PRICES, s.children, s.extraParent === 'Yes', s.giftQty) };
+        amounts: P.computeAmounts(pricesFor(s.ref), s.children, s.extraParent === 'Yes', s.giftQty) };
     } else if (p.action === 'adminList') {
       var u1 = usage(db, now), tc = 0, tt = 0;
       out = { ok: true, prices: cfg.PRICES, slots: db.slots.map(function (sl) {
@@ -194,6 +196,17 @@
     }
     save(db);
     return out;
+  }
+
+  /* Partners (config.js PARTNERS), as the backend does them: their price joins the deals; the booking keeps their name. */
+  function partner(ref) {
+    var key = String(ref || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return (cfg.PARTNERS || {})[key] || null;
+  }
+  function pricesFor(ref) {
+    var pa = partner(ref), x = JSON.parse(JSON.stringify(cfg.PRICES));
+    if (pa) x.GROUP_DEALS = [{ code: pa.code, minChildren: 1, childPrice: pa.childPrice }].concat(x.GROUP_DEALS || []);
+    return x;
   }
 
   /* Demo mode's stand-in for Razorpay's checkout: "pays" straight away. For tests, window.LH_DEMO_PAY = 'fail' or 'dismiss'. */

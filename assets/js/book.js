@@ -44,7 +44,16 @@
   // The Santa gift is per child: ticking it gives every child a gift (each with their name).
   function giftQty() { return state.giftOn ? state.children : 0; }
   // The server's prices win (from 'availability'), so the summary always matches the amount in the QR.
-  function localAmounts() { return P.computeAmounts(state.prices || cfg.PRICES, state.children, state.extraParent, giftQty()); }
+  // Came through a partner's link (lilhoppers.co/bhuvya, see ref.js): their price joins the deals; the backend charges it too.
+  var REF = window.LH_REF;
+  if (REF) T.tag('ref', REF.slug);
+  var PARTNER_CODES = Object.keys(cfg.PARTNERS || {}).map(function (k) { return cfg.PARTNERS[k].code; });
+  function priceList() {
+    var p = state.prices || cfg.PRICES;
+    var has = (p.GROUP_DEALS || []).some(function (d) { return REF && d.code === REF.code; });
+    return REF && !has ? REF.prices(p) : p;
+  }
+  function localAmounts() { return P.computeAmounts(priceList(), state.children, state.extraParent, giftQty()); }
   function slotById(id) { return state.slots.filter(function (s) { return s.id === id; })[0]; }
   function showError(el, msg) { el.textContent = msg || ''; el.hidden = !msg; }
 
@@ -119,11 +128,15 @@
   }
   var cached = cachedSlots();
   state.slots = cached ? cached.slots : (cfg.SLOTS || []).map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: false }; });
-  if (cached && cached.prices) state.prices = cached.prices;
+  if (cached && cached.prices) {
+    // Saved prices never carry a partner's price over to a visit without their link.
+    state.prices = JSON.parse(JSON.stringify(cached.prices));
+    state.prices.GROUP_DEALS = (state.prices.GROUP_DEALS || []).filter(function (d) { return PARTNER_CODES.indexOf(d.code) < 0; });
+  }
 
   function loadAvailability() {
     if (!state.slots.length) $('slotList').innerHTML = '<p class="bk-muted">Loading slots…</p>';
-    API.call('availability').then(function (res) {
+    API.call('availability', { ref: REF ? REF.slug : undefined }).then(function (res) {
       if (!res.ok && state.slots.length) return; // keep showing the slots; Pay checks the places anyway
       if (!res.ok) {
         $('slotList').innerHTML = '';
@@ -237,7 +250,7 @@
 
   /* Group deals, under "1 kid + 1 parent": what's applied now, and what the next one is. */
   function renderDeal(n) {
-    var prices = state.prices || cfg.PRICES;
+    var prices = priceList();
     var deals = (prices.GROUP_DEALS || []).slice().sort(function (a, b) { return a.minChildren - b.minChildren; });
     var box = $('kidsDeal');
     if (!deals.length) { box.hidden = true; return; }
@@ -375,7 +388,7 @@
     if (first) $('toPay').disabled = true;
     API.call('createHold', {
       slotId: state.slotId, children: state.children, extraParent: state.extraParent, giftQty: giftQty(),
-      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: giftNamesReady(),
+      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: giftNamesReady(), ref: REF ? REF.slug : undefined,
       previousBookingId: state.hold ? state.hold.bookingId : undefined
     }).then(function (res) {
       if (seq !== holdSeq) return; // a newer change has been sent since
@@ -860,5 +873,5 @@
   // Reloaded while a payment was being confirmed: confirm it again.
   if (start === 'choose' && state.hold && state.hold.paying) confirmPayment(state.hold.paying);
   if (start === 'choose') loadAvailability();
-  else API.call('availability').then(function (res) { if (res.ok) state.slots = res.slots; });
+  else API.call('availability', { ref: REF ? REF.slug : undefined }).then(function (res) { if (res.ok) state.slots = res.slots; });
 })();

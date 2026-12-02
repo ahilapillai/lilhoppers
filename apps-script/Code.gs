@@ -31,6 +31,12 @@ var CONFIG = {
     CHILD_TICKET: 899, EXTRA_PARENT: 199, SANTA_GIFT: 299, BOOKING_FEE: 39,
     GROUP_DEALS: [{ code: 'LILHOP5', minChildren: 5, childPrice: 749 }, { code: 'LILHOP2', minChildren: 2, childPrice: 799 }]
   },
+  // Partners (influencers): lilhoppers.co/<slug> opens the site with their price per child, and their bookings are
+  // tagged with their name in the Referral column. Their price joins the group deals (the lowest price that applies wins).
+  // Keep in step with PARTNERS in assets/js/config.js.
+  PARTNERS: {
+    bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
+  },
   SCREENSHOT_FOLDER: 'Lil Hoppers – Payment screenshots',
   // The booking page reads each payment screenshot and only accepts it if it shows one of these names
   // (or the UPI ID), today's date and a time within this many minutes of upload. See assets/js/shotcheck.js.
@@ -59,7 +65,7 @@ var BOOKING_HEADERS = [
   'Extra Parent', 'Extra Parent Charge', 'Ticket Subtotal', 'Santa Gift Qty', 'Santa Gift Subtotal', 'Expected Total',
   'UPI Transaction ID', 'Screenshot URL', 'Screenshot Check', 'Screenshot Shows', 'Screenshot Check Note', 'Status', 'Payment Status', 'Verified Amount', 'Verified At',
   'Hold Expires At', 'Submitted At', 'Pending Email Sent At', 'Confirmation Email Sent At', 'Rejection Reason', 'Admin Notes', 'Rejection Email Sent At', 'Checked In At',
-  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID', 'Gift Names'
+  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID', 'Gift Names', 'Referral'
 ];
 
 var SLOT_HEADERS = ['Slot ID', 'Label', 'Time', 'Capacity'];
@@ -69,17 +75,38 @@ var SLOT_HEADERS = ['Slot ID', 'Label', 'Time', 'Capacity'];
 /* ------------------------------------------------------------------ */
 
 /** The group deal for this many children (LILHOP2 from 2, LILHOP5 from 5), or null. */
-function groupDeal_(children) {
+/** The partner for a ?ref= slug (or a saved Referral name), or null. */
+function partner_(ref) {
+  var key = String(ref || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  var p = key && CONFIG.PARTNERS && CONFIG.PARTNERS[key];
+  return p ? { slug: key, name: p.name, code: p.code, childPrice: p.childPrice } : null;
+}
+
+/** The deals that apply: a partner's price (first, so it wins a tie) and the group deals. */
+function dealsFor_(partner) {
+  var deals = (CONFIG.PRICES.GROUP_DEALS || []).slice();
+  if (partner) deals.unshift({ code: partner.code, minChildren: 1, childPrice: partner.childPrice });
+  return deals;
+}
+
+/** Prices as the booking page sees them (with a partner's price among the deals). */
+function pricesFor_(partner) {
+  var p = JSON.parse(JSON.stringify(CONFIG.PRICES));
+  p.GROUP_DEALS = dealsFor_(partner);
+  return p;
+}
+
+function groupDeal_(children, partner) {
   var best = null;
-  (CONFIG.PRICES.GROUP_DEALS || []).forEach(function (d) {
+  dealsFor_(partner).forEach(function (d) {
     if (children >= d.minChildren && (!best || d.childPrice < best.childPrice)) best = d;
   });
   return best;
 }
 
-function computeAmounts(children, extraParent, giftQty) {
+function computeAmounts(children, extraParent, giftQty, partner) {
   var p = CONFIG.PRICES;
-  var deal = groupDeal_(children);
+  var deal = groupDeal_(children, partner);
   var childPrice = deal ? deal.childPrice : p.CHILD_TICKET;
   var ticketsAtFull = children * p.CHILD_TICKET;
   var ticketSubtotal = children * childPrice; // what is charged for the tickets
@@ -107,7 +134,8 @@ function computeAmounts(children, extraParent, giftQty) {
  * (the booking fee, group deals) never change an existing booking's total.
  */
 function storedAmounts_(b) {
-  var a = computeAmounts(Number(b.children), b.extraParent === 'Yes', Number(b.giftQty));
+  var partner = partner_(b.ref);
+  var a = computeAmounts(Number(b.children), b.extraParent === 'Yes', Number(b.giftQty), partner);
   var has = function (v) { return v !== '' && v !== undefined && v !== null && isFinite(Number(v)); };
   if (has(b.ticketSubtotal)) {
     a.ticketSubtotal = Number(b.ticketSubtotal);
@@ -115,7 +143,7 @@ function storedAmounts_(b) {
     a.ticketsAtFull = a.children * CONFIG.PRICES.CHILD_TICKET;
     a.discount = Math.max(0, a.ticketsAtFull - a.ticketSubtotal);
     var deal = null;
-    (CONFIG.PRICES.GROUP_DEALS || []).forEach(function (d) { if (d.childPrice === a.childPrice) deal = d; });
+    dealsFor_(partner).forEach(function (d) { if (!deal && d.childPrice === a.childPrice) deal = d; });
     a.couponCode = a.discount && deal ? deal.code : '';
   }
   if (has(b.extraParentCharge)) a.extraParentCharge = Number(b.extraParentCharge);
@@ -279,12 +307,14 @@ function json(obj) {
 /* ------------------------------------------------------------------ */
 
 /** Only sold-out flags — never counts or capacity. */
-function apiAvailability() {
+function apiAvailability(p) {
   var slots = readSlots();
   var usage = countUsage(readBookings().map(function (r) { return r.b; }), slots, Date.now());
+  var partner = partner_(p && p.ref);
   return {
     ok: true,
-    prices: CONFIG.PRICES,
+    prices: pricesFor_(partner),
+    partner: partner ? { name: partner.name, childPrice: partner.childPrice } : null,
     maxChildren: CONFIG.MAX_CHILDREN,
     holdMinutes: CONFIG.HOLD_MINUTES,
     slots: slots.map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: usage[s.id].total >= s.capacity }; })
@@ -320,7 +350,9 @@ function apiCreateHold(p) {
     if (usage.total + sel.children > sel.slot.capacity) {
       return { ok: false, code: 'NOT_ENOUGH_PLACES', error: "There aren't enough places left in " + sel.slot.label + ' for ' + sel.children + ' children. Try another slot or fewer children.' };
     }
-    var amounts = computeAmounts(sel.children, sel.extraParent, sel.giftQty);
+    // Came through a partner's link (lilhoppers.co/bhuvya): their price, and the booking is tagged with their name.
+    var partner = partner_(p.ref) || (prev ? partner_(prev.b.ref) : null);
+    var amounts = computeAmounts(sel.children, sel.extraParent, sel.giftQty, partner);
     var holdExpires = new Date(now + CONFIG.HOLD_MINUTES * 60000);
     var fields = {
       'Slot ID': sel.slot.id, 'Slot Time': sel.slot.time,
@@ -330,6 +362,7 @@ function apiCreateHold(p) {
     };
     if (contact) { fields['Email'] = contact.email; fields['Phone'] = contact.phone; }
     if (sel.giftNames) fields['Gift Names'] = sel.giftNames.join(', ');
+    if (partner) fields['Referral'] = partner.name;
     var id = prev ? String(prev.b.bookingId) : newBookingId_(rows);
     // Paying online: a Razorpay order for this exact total, tagged with the booking ID. Each change makes a new order
     // (the amount changes). If Razorpay can't be reached, the hold still stands and the page shows the UPI QR instead.
@@ -893,7 +926,7 @@ var KEY_BY_HEADER = {
   'Verified At': 'verifiedAt', 'Hold Expires At': 'holdExpiresAt', 'Submitted At': 'submittedAt',
   'Pending Email Sent At': 'pendingEmailSentAt', 'Confirmation Email Sent At': 'confirmationEmailSentAt',
   'Rejection Reason': 'rejectionReason', 'Admin Notes': 'adminNotes', 'Rejection Email Sent At': 'rejectionEmailSentAt', 'Checked In At': 'checkedInAt',
-  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId', 'Gift Names': 'giftNames'
+  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId', 'Gift Names': 'giftNames', 'Referral': 'ref'
 };
 
 function spreadsheet_() {
@@ -1092,7 +1125,7 @@ function sendBookingAlert_(b, refund, problem) {
   var subject = (test ? '[TEST] ' : '') + (refund
     ? 'Action needed: ' + b.bookingId + ' paid after ' + b.slotTime + ' filled up (' + rupees(a.total) + ')'
     : problem ? 'Check booking ' + b.bookingId + ': paid twice'
-    : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total) + (online ? ' · paid online' : ''));
+    : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total) + (online ? ' · paid online' : '') + (b.ref ? ' · via ' + b.ref : ''));
   var row = function (k, v) { return '<tr><td style="padding:5px 12px 5px 0;color:#5E5470;vertical-align:top">' + k + '</td><td style="padding:5px 0">' + v + '</td></tr>'; };
   var extras = [];
   if (a.extraParent) extras.push('extra parent');
@@ -1110,6 +1143,7 @@ function sendBookingAlert_(b, refund, problem) {
     '<table style="border-collapse:collapse">' +
     row('Booking', '<strong>' + escapeHtml_(b.bookingId) + '</strong>') +
     row('Slot', escapeHtml_(b.slotTime)) +
+    (b.ref ? row('Came via', escapeHtml_(b.ref) + '\'s link') : '') +
     row('Parent', escapeHtml_(b.parentName || '—')) +
     row('Phone', escapeHtml_(b.phone) + (phone.length === 10 ? ' · <a href="https://wa.me/91' + phone + '">WhatsApp</a>' : '')) +
     row('Email', '<a href="mailto:' + escapeHtml_(b.email) + '">' + escapeHtml_(b.email) + '</a>') +

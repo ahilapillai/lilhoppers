@@ -10,6 +10,11 @@ window.LH_CONFIG = {
     CHILD_TICKET: 899, EXTRA_PARENT: 199, SANTA_GIFT: 299, BOOKING_FEE: 39,
     GROUP_DEALS: [{ code: 'LILHOP5', minChildren: 5, childPrice: 749 }, { code: 'LILHOP2', minChildren: 2, childPrice: 799 }]
   },
+  // Partners (influencers): lilhoppers.co/<slug> opens the site with their price per child, and their bookings are tagged
+  // with their name. Keep in step with PARTNERS in Code.gs (the backend charges this price). Add a /<slug>/index.html link page.
+  PARTNERS: {
+    bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
+  },
   // Shown on the booking page straight away (the backend takes a few seconds to answer); which are sold out
   // comes from the backend a moment later. Keep in step with the Slots sheet (DEFAULT_SLOTS in Code.gs).
   SLOTS: [

@@ -89,6 +89,8 @@ section+section{margin-top:36px}
 .ad-linkbtn{display:block;padding:0;border:0;background:none;color:#5A37A0;font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
 .ad-check{display:inline-block;margin-top:6px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap}
 .ad-c-pass{background:#E3F4EA;color:#1D6B40}
+.ad-c-ref{background:#FFF3C4;color:#6B5200;margin-top:4px}
+.ad-ref{white-space:nowrap}
 .ad-c-unread{background:#FFF1C4;color:#6B5200}
 .ad-c-fail{background:#FDE5E2;color:#9F2A1E}
 .ad-c-none{background:#EEEDF0;color:#5A5763}

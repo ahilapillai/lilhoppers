@@ -1112,3 +1112,46 @@ test('gift names: in the confirmation email, the alert and at the door', () => {
   const door = env.call({ action: 'checkinLookup', bookingId: hold.bookingId, passcode: env.props.VOLUNTEER_PASSCODE });
   assert.equal(door.pass.giftNames, 'Kavi');
 });
+
+/* ---------------- Partner links (lilhoppers.co/bhuvya) ---------------- */
+
+test('partner: ?ref=bhuvya gets ₹799 per child, tagged "Bhuvya"; group deals still win when lower', () => {
+  const env = load();
+  const av = env.call({ action: 'availability', ref: 'bhuvya' });
+  assert.deepEqual(av.partner, { name: 'Bhuvya', childPrice: 799 });
+  assert.deepEqual(av.prices.GROUP_DEALS[0], { code: 'BHUVYA', minChildren: 1, childPrice: 799 });
+  assert.equal(env.call({ action: 'availability' }).partner, null);
+  assert.equal(env.call({ action: 'availability' }).prices.GROUP_DEALS.length, 2);
+
+  const one = env.call({ action: 'createHold', slotId: 'S1', children: 1, ref: 'Bhuvya' });
+  assert.equal(one.amounts.total, 799 + 39);
+  assert.equal(one.amounts.couponCode, 'BHUVYA');
+  assert.equal(one.amounts.discount, 100);
+  assert.equal(bookingRow(env, one.bookingId)['Referral'], 'Bhuvya');
+  const two = env.call({ action: 'createHold', slotId: 'S1', children: 2, ref: 'bhuvya' });
+  assert.equal(two.amounts.couponCode, 'BHUVYA', 'a tie with LILHOP2 shows her code');
+  assert.equal(two.amounts.total, 2 * 799 + 39);
+  const five = env.call({ action: 'createHold', slotId: 'S2', children: 5, ref: 'bhuvya' });
+  assert.equal(five.amounts.couponCode, 'LILHOP5');
+  assert.equal(five.amounts.total, 5 * 749 + 39);
+  assert.equal(bookingRow(env, five.bookingId)['Referral'], 'Bhuvya', 'still counted as hers');
+  // a change of choices keeps the partner, even if the page doesn't send ref again
+  const edit = env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 1, previousBookingId: one.bookingId });
+  assert.equal(edit.amounts.total, 799 + 299 + 39);
+  // an unknown ref: normal prices, no tag
+  const other = env.call({ action: 'createHold', slotId: 'S3', children: 1, ref: 'someone' });
+  assert.equal(other.amounts.total, 938);
+  assert.equal(bookingRow(env, other.bookingId)['Referral'], '');
+});
+
+test('partner: the confirmation, the alert and the admin list show it', () => {
+  const env = withKeys(LIVE_KEYS);
+  const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1, ref: 'bhuvya' });
+  env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
+  assert.equal(bookingRow(env, hold.bookingId)['Verified Amount'], 838);
+  assert.match(env.mails[0].htmlBody, /Code BHUVYA applied \(₹799 per child\)/);
+  assert.match(env.alerts[0].subject, / · via Bhuvya$/);
+  assert.match(env.alerts[0].htmlBody, /Bhuvya's link/);
+  const list = env.call({ action: 'adminList', passcode: env.props.ADMIN_PASSCODE });
+  assert.equal(list.bookings.find((b) => b.bookingId === hold.bookingId).ref, 'Bhuvya');
+});

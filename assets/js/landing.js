@@ -2,6 +2,16 @@
 (function () {
   LH_FESTIVE.fillTemplates(document, LH_FESTIVE.generate());
 
+  // Came through a partner's link (lilhoppers.co/bhuvya): their price on the page, and the booking links keep it.
+  var ref = window.LH_REF;
+  if (ref) {
+    document.querySelectorAll('[data-child-price]').forEach(function (el) { el.textContent = '₹' + ref.childPrice; });
+    document.querySelectorAll('a[href="book.html"]').forEach(function (a) { a.setAttribute('href', 'book.html?ref=' + ref.slug); });
+    var note = document.getElementById('refNote');
+    if (note) { note.textContent = ref.name + '’s special price: ₹' + ref.childPrice + ' per child'; note.hidden = false; }
+    if (window.LH_TRACK) window.LH_TRACK.tag('ref', ref.slug);
+  }
+
   var canvas = document.getElementById('tree3d');
   var fallback = document.getElementById('treeFallback');
   var hero = document.getElementById('hero');

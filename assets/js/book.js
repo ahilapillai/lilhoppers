@@ -4,7 +4,8 @@
   var P = window.LH_PRICING;
   var API = window.LH_API;
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = 'lh_booking_v1';
+  // A partner's page (lilhoppers.co/bhuvya) keeps its own booking-in-progress, so her price never carries over to book.html.
+  var KEY = 'lh_booking_v1' + (window.LH_REF ? '_' + window.LH_REF.slug : '');
   var STEPS = ['choose', 'details', 'done', 'paid']; // 'paid': paid online, the end (the steps bar isn't shown)
   // Analytics (assets/js/analytics.js): booking steps as GA4 events, and markers in session recordings.
   var T = window.LH_TRACK || { track: function () {}, once: function () {}, tag: function () {}, order: function () { return {}; } };
@@ -44,7 +45,7 @@
   // The Santa gift is per child: ticking it gives every child a gift (each with their name).
   function giftQty() { return state.giftOn ? state.children : 0; }
   // The server's prices win (from 'availability'), so the summary always matches the amount in the QR.
-  // Came through a partner's link (lilhoppers.co/bhuvya, see ref.js): their price joins the deals; the backend charges it too.
+  // On a partner's page (lilhoppers.co/bhuvya, see ref.js): their price joins the deals; the backend charges it too.
   var REF = window.LH_REF;
   if (REF) T.tag('ref', REF.slug);
   var PARTNER_CODES = Object.keys(cfg.PARTNERS || {}).map(function (k) { return cfg.PARTNERS[k].code; });

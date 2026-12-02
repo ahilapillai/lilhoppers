@@ -91,9 +91,8 @@ python3 tests/e2e.py         # browser tests of every page in demo mode, includi
 ## Partner links (influencers)
 
 `lilhoppers.co/bhuvya` is the booking page with Bhuvya's price (₹799 per child). Every booking made through it is
-tagged "Bhuvya" (Referral column in the Sheet, "via Bhuvya" on the admin page and in alerts). The visitor's phone
-remembers the partner for 30 days, so a follower who comes back through the main site still gets the price and still
-counts for her.
+tagged "Bhuvya" (Referral column in the Sheet, "via Bhuvya" on the admin page and in alerts). Only that link has her
+price: the main site is always ₹899, even for someone who opened her link before.
 
 - Partners are listed in `PARTNERS` in `assets/js/config.js` and in `apps-script/Code.gs` (which charges the price).
 - `bhuvya/index.html` is a copy of `book.html` made by `tools/partner_pages.py`. After changing `book.html`, run

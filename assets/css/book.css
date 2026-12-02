@@ -49,16 +49,17 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-row{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 
 /* slots */
-.bk-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}
-.bk-slot{position:relative;display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:16px;border:2px solid rgba(255,255,255,.22);background:rgba(0,0,0,.18);cursor:pointer;min-height:44px}
+.bk-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.bk-slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 8px;text-align:center;border-radius:16px;border:2px solid rgba(255,255,255,.22);background:rgba(0,0,0,.18);cursor:pointer;min-height:44px}
 .bk-slot input{position:absolute;opacity:0;width:1px;height:1px}
 .bk-slot-name{font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#D2C8E6}
-.bk-slot-time{font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:19px}
+.bk-slot-time{font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:19px;white-space:nowrap}
+.bk-slot:has(input:checked) .bk-slot-time{color:#FCD419}
 .bk-slot:has(input:checked){border-color:#FCD419;background:rgba(252,212,25,.12)}
 .bk-slot:has(input:checked) .bk-slot-name{color:#FCD419}
 .bk-slot:has(input:focus-visible){outline:3px solid #FCD419;outline-offset:3px}
 .bk-slot.is-sold{cursor:not-allowed;opacity:.55;border-style:dashed}
-.bk-slot-badge{align-self:flex-start;margin-top:6px;padding:3px 10px;border-radius:999px;background:#FE8278;color:#1A1408;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.bk-slot-badge{align-self:center;margin-top:4px;padding:2px 8px;border-radius:999px;background:#FE8278;color:#1A1408;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 
 /* stepper */
 .bk-stepper{display:inline-flex;align-items:center;border:1.5px solid rgba(255,255,255,.28);border-radius:999px;padding:4px;background:rgba(0,0,0,.18)}
@@ -264,3 +265,39 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-paid-line strong{text-align:right;font-weight:700}
 .bk-paid-line a{color:#FCD419}
 .bk-paid-help{max-width:520px;margin:20px auto 0;text-align:center;font-size:15px}
+
+/* ---------- Order summary that folds, and the pay bar ---------- */
+.bk-sum-toggle{all:unset;box-sizing:border-box;display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;font:inherit}
+.bk-sum-peek{display:none;align-items:center;gap:8px;font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:22px}
+.bk-sum-chev{flex:0 0 auto;transition:transform .2s;color:#D2C8E6}
+.bk-sum-body{display:flex;flex-direction:column;gap:14px}
+.bk-paybar{display:flex;flex-direction:column;gap:14px}
+.bk-summary.has-pay #payPanel{order:1}
+.bk-summary.has-pay .bk-paybar{order:2}
+@media (max-width:860px){
+  /* Phones and narrow tablets: the summary folds to "Order summary ₹938 ⌄" (tap to open) */
+  .bk-sum-toggle{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .bk-sum-toggle:focus-visible{outline:2px solid #FCD419;outline-offset:4px;border-radius:8px}
+  .bk-sum-peek{display:inline-flex}
+  .bk-summary:not(.is-open) .bk-sum-body{display:none}
+  .bk-summary.is-open #sumPeek{visibility:hidden}
+  .bk-summary.is-open .bk-sum-chev{transform:rotate(180deg)}
+  /* ...and the terms line + Pay button stay at the bottom of the screen */
+  .bk-paybar{position:fixed;left:0;right:0;bottom:0;z-index:50;gap:10px;padding:22px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(to top,#150C2C 0,#150C2C 78%,rgba(21,12,44,0) 100%)}
+  .bk-paybar>*{width:100%;max-width:560px;margin-left:auto;margin-right:auto;box-sizing:border-box}
+  .bk-paybar .bk-consent{justify-content:center}
+  .bk-paybar .bk-btn{min-height:56px}
+  #step-choose{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+}
+/* Phones: "How many children?" and the − 1 + stepper on one row */
+@media (max-width:520px){
+  .bk-group-kids{flex-wrap:nowrap;column-gap:12px}
+  .bk-group-kids .bk-legend{flex:1 1 auto;min-width:0;margin:13px 0 0;font-size:18px;white-space:nowrap}
+  .bk-group-kids .bk-stepper button{width:38px;height:38px}
+  .bk-group-kids .bk-stepper output{min-width:38px;font-size:23px}
+}
+
+/* No lights on the booking page: logo and "‹ Home" at the top, then straight to "Book your tickets". */
+.bk-header{padding-top:18px;padding-bottom:6px}
+.bk-intro-tight{margin-bottom:20px}
+@media (max-width:520px){.bk-intro-tight h1{font-size:30px}.bk-slot-time{font-size:17px}.bk-slot{padding:10px 4px}}

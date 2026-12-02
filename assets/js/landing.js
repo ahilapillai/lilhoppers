@@ -21,7 +21,18 @@
       showFallback();
     }
   }
-  boot(0);
+  // Phones show the tree picture: building the 3D tree froze cheaper phones for seconds while the page loaded
+  // (and three.js is 150 KB). Bigger screens load three.js and get the 3D tree that turns with the hand.
+  var phone = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
+  if (phone) {
+    showFallback();
+  } else if (canvas) {
+    var s = document.createElement('script');
+    s.src = 'assets/vendor/three.min.js';
+    s.onload = function () { boot(0); };
+    s.onerror = showFallback;
+    document.head.appendChild(s);
+  }
 
   var clamp = function (v) { return Math.max(-1, Math.min(1, v)); };
   var lastPointer = 0;

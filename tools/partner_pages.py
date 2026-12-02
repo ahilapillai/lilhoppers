@@ -8,7 +8,7 @@ Each <slug>/index.html is a copy of book.html, made by this script. Don't edit t
     python3 tools/partner_pages.py            # writes the copies
     python3 tools/partner_pages.py --check    # exits 1 if a copy is out of date (the browser tests run this)
 """
-import os, re, sys
+import hashlib, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://lilhoppers.co'
@@ -53,7 +53,9 @@ def page(p):
     h = tag(h, r'<meta property="og:url" content="[^"]*">', '<meta property="og:url" content="%s/%s/">' % (SITE, slug))
     h = tag(h, r'<meta property="og:title" content="[^"]*">', '<meta property="og:title" content="Lil\' Hoppers Christmas Carnival for Kids · ₹%d with %s">' % (price, name))
     h = tag(h, r'<meta property="og:description" content="[^"]*">', '<meta property="og:description" content="Sat 12 Dec · Vata Vriksha, Indiranagar · Santa, face painting, cookie decorating, crafts and more. %s\'s special price: ₹%d per child, one parent included.">' % (name, price))
-    h = tag(h, r'<meta property="og:image" content="[^"]*">', '<meta property="og:image" content="%s/assets/img/%s">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">' % (SITE, og))
+    # ?v= changes whenever the picture does, so WhatsApp and Instagram fetch the new one.
+    ver = hashlib.sha1(open(os.path.join(ROOT, 'assets/img', og), 'rb').read()).hexdigest()[:8]
+    h = tag(h, r'<meta property="og:image" content="[^"]*">', '<meta property="og:image" content="%s/assets/img/%s?v=%s">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">' % (SITE, og, ver))
     # No homepage on this link: the logo stays, "‹ Home" and "Back to the carnival" go.
     h = tag(h, r'<a href="index.html" aria-label="Lil\' Hoppers home">(<img [^>]*>)</a>\n<a href="index.html" class="bk-back">.*?</a>', r'\1')
     h = swap(h, '<a class="bk-btn" href="index.html">Back to the carnival</a>', '', count=2)

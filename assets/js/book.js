@@ -580,7 +580,7 @@
         currency: h.razorpay.currency,
         name: "Lil' Hoppers",
         description: 'Christmas Carnival · ' + h.slot.time + ' · ' + h.bookingId,
-        image: new URL('assets/img/apple-touch-icon.png', location.href).href,
+        image: new URL('../img/apple-touch-icon.png', document.querySelector('script[src*="js/book.js"]').src).href, // also right on lilhoppers.co/bhuvya
         prefill: { email: state.email, contact: '+91' + state.phone },
         notes: { booking_id: h.bookingId },
         theme: { color: '#4E2F92' },

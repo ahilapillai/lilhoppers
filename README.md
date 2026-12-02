@@ -87,3 +87,15 @@ python3 tests/e2e.py         # browser tests of every page in demo mode, includi
 ```
 
 
+
+## Partner links (influencers)
+
+`lilhoppers.co/bhuvya` is the booking page with Bhuvya's price (₹799 per child). Every booking made through it is
+tagged "Bhuvya" (Referral column in the Sheet, "via Bhuvya" on the admin page and in alerts). The visitor's phone
+remembers the partner for 30 days, so a follower who comes back through the main site still gets the price and still
+counts for her.
+
+- Partners are listed in `PARTNERS` in `assets/js/config.js` and in `apps-script/Code.gs` (which charges the price).
+- `bhuvya/index.html` is a copy of `book.html` made by `tools/partner_pages.py`. After changing `book.html`, run
+  `python3 tools/partner_pages.py` (the browser tests fail if the copy is out of date).
+- To add a partner: add them to both `PARTNERS` lists, run the script, publish, and update Apps Script (New version).

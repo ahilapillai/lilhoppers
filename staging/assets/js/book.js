@@ -234,6 +234,8 @@
   }
   // What the hold was saved with: the confirmation email and the gift names go from there.
   function holdKey() { return state.email + '|' + state.phone + '|' + giftNameList().join('\u0001'); }
+  // The same key for what a createHold call actually sends (gift names only when every one is filled in).
+  function sentKey(names) { return state.email + '|' + state.phone + '|' + (names ? names.join('\u0001') : '\u0000'); }
 
   /* Group deals, under "1 kid + 1 parent": what's applied now, and what the next one is. */
   function renderDeal(n) {
@@ -373,9 +375,11 @@
     var seq = ++holdSeq;
     var first = !live();
     if (first) $('toPay').disabled = true;
+    var names = giftNamesReady();
+    var sent = sentKey(names); // taken now: names or contact typed while this is on its way are not in it
     API.call('createHold', {
       slotId: state.slotId, children: state.children, extraParent: state.extraParent, giftQty: giftQty(),
-      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: giftNamesReady(),
+      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: names,
       previousBookingId: state.hold ? state.hold.bookingId : undefined
     }).then(function (res) {
       if (seq !== holdSeq) return; // a newer change has been sent since
@@ -391,7 +395,7 @@
         showError(err, res.error);
         return;
       }
-      res.contact = holdKey(); // what the booking was saved with (the confirmation email and gift names)
+      res.contact = sent; // what the booking was saved with (the confirmation email and gift names)
       state.hold = res;
       state.holdStale = false;
       state.result = null;

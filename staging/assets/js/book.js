@@ -9,12 +9,11 @@
   // Analytics (assets/js/analytics.js): booking steps as GA4 events, and markers in session recordings.
   var T = window.LH_TRACK || { track: function () {}, once: function () {}, tag: function () {}, order: function () { return {}; } };
 
-  LH_FESTIVE.fillTemplates(document, LH_FESTIVE.generate());
   if (API.demo) $('demoBanner').hidden = false;
 
   var state = {
     step: 'choose', slots: [], slotId: null, children: 1, extraParent: false,
-    giftOn: false, giftQty: 1, giftTouched: false, photoOk: true, hold: null, holdStale: false, result: null, shot: null,
+    giftOn: false, photoOk: true, hold: null, holdStale: false, result: null, shot: null,
     email: '', phone: '', pay: '', giftNames: []
   };
   try {
@@ -31,7 +30,7 @@
     try {
       sessionStorage.setItem(KEY, JSON.stringify({
         step: state.step, slotId: state.slotId, children: state.children, extraParent: state.extraParent,
-        giftOn: state.giftOn, giftQty: state.giftQty, giftTouched: state.giftTouched, hold: state.hold, holdStale: state.holdStale, result: state.result,
+        giftOn: state.giftOn, hold: state.hold, holdStale: state.holdStale, result: state.result,
         email: state.email, phone: state.phone, pay: state.pay, giftNames: state.giftNames
       }));
     } catch (e) { /* private mode */ }
@@ -42,7 +41,8 @@
   function admitLabel(children, extraParent) {
     return plural(children, 'kid', 'kids') + ' + ' + plural(children + (extraParent ? 1 : 0), 'parent', 'parents');
   }
-  function giftQty() { return state.giftOn ? state.giftQty : 0; }
+  // The Santa gift is per child: ticking it gives every child a gift (each with their name).
+  function giftQty() { return state.giftOn ? state.children : 0; }
   // The server's prices win (from 'availability'), so the summary always matches the amount in the QR.
   function localAmounts() { return P.computeAmounts(state.prices || cfg.PRICES, state.children, state.extraParent, giftQty()); }
   function slotById(id) { return state.slots.filter(function (s) { return s.id === id; })[0]; }
@@ -161,9 +161,10 @@
         T.track('slot_select', { slot: s.label });
         T.once('add_to_cart', T.order(localAmounts(), { slot: s.label }));
       });
-      var name = document.createElement('span'); name.className = 'bk-slot-name'; name.textContent = s.label;
-      var time = document.createElement('span'); time.className = 'bk-slot-time'; time.textContent = String(s.time).replace(/^(\d{1,2}:\d{2}) (AM|PM) – (.+ \2)$/, '$1 – $3');
-      label.appendChild(input); label.appendChild(name); label.appendChild(time);
+      // Just the start time on the button ("2:00 PM"); the full slot is in its label for screen readers and in the summary.
+      var time = document.createElement('span'); time.className = 'bk-slot-time'; time.textContent = String(s.time).split(' – ')[0];
+      input.setAttribute('aria-label', s.label + ', ' + s.time);
+      label.appendChild(input); label.appendChild(time);
       if (sold) {
         var badge = document.createElement('span'); badge.className = 'bk-slot-badge'; badge.textContent = 'Sold Out';
         label.appendChild(badge);
@@ -184,13 +185,6 @@
     $('extraParent').checked = state.extraParent;
     $('giftOn').checked = state.giftOn;
     $('photoOk').checked = !!state.photoOk;
-    var sel = $('giftQty');
-    if (sel.options.length !== n) {
-      sel.innerHTML = '';
-      for (var i = 1; i <= n; i++) { var o = document.createElement('option'); o.value = i; o.textContent = i + (i === 1 ? ' gift' : ' gifts'); sel.appendChild(o); }
-    }
-    sel.value = String(state.giftQty);
-    $('giftQtyRow').hidden = !(state.giftOn && n > 1);
     renderGiftNames();
     renderSummary();
   }
@@ -198,6 +192,9 @@
   /* The gift is personalised, so each gift needs the child's name (required when the gift is ticked). */
   var GIFT_MSG_ONE = "Add your child's name for the Santa gift.", GIFT_MSG_MANY = "Add each child's name for the Santa gifts.";
   function giftNameList() { return state.giftNames.slice(0, giftQty()).map(function (n) { return String(n || '').trim(); }); }
+  // Sent with a hold only when every gift has its name: adding a child while paying still updates the total, and
+  // Pay asks for the new name (and saves it) before taking the payment.
+  function giftNamesReady() { var n = giftNameList(); return n.length === giftQty() && n.every(Boolean) ? n : undefined; }
   function renderGiftNames() {
     var box = $('giftNames'), q = giftQty();
     box.hidden = !q;
@@ -206,7 +203,7 @@
       for (var i = 0; i < q; i++) {
         var f = document.createElement('div'); f.className = 'bk-field';
         var l = document.createElement('label'); l.htmlFor = 'giftName' + i;
-        l.textContent = q === 1 ? "Child's name for the gift" : 'Gift ' + (i + 1) + ": child's name";
+        l.textContent = q === 1 ? "Child's name for the gift" : 'Child ' + (i + 1) + "'s name for the gift";
         var inp = document.createElement('input');
         inp.id = 'giftName' + i; inp.type = 'text'; inp.maxLength = 40; inp.required = true;
         inp.autocomplete = 'off'; inp.autocapitalize = 'words'; inp.placeholder = 'As it should be on the gift';
@@ -259,6 +256,7 @@
     var a = localAmounts();
     renderLines($('chooseLines'), a);
     $('chooseTotal').textContent = P.rupees(a.total);
+    $('sumPeek').textContent = P.rupees(a.total);
     $('toPayAmount').textContent = P.rupees(a.total);
     var s = slotById(state.slotId);
     $('chooseSlotLine').hidden = !s;
@@ -277,15 +275,21 @@
   function setChildren(n) {
     n = Math.max(1, Math.min(cfg.MAX_CHILDREN, n));
     state.children = n;
-    if (!state.giftTouched || state.giftQty > n) state.giftQty = n;
     changed();
   }
+
+  // Order summary: folded to its total on phones (the arrow opens it); always open on wider screens (CSS).
+  $('sumToggle').addEventListener('click', function () {
+    var open = !$('chooseCard').classList.contains('is-open');
+    $('chooseCard').classList.toggle('is-open', open);
+    this.setAttribute('aria-expanded', String(open));
+    if (open) T.track('summary_open');
+  });
 
   $('kidsMinus').addEventListener('click', function () { setChildren(state.children - 1); T.track('kids_change', { children: state.children }); });
   $('kidsPlus').addEventListener('click', function () { setChildren(state.children + 1); T.track('kids_change', { children: state.children }); });
   $('extraParent').addEventListener('change', function (e) { state.extraParent = e.target.checked; changed(); if (e.target.checked) T.track('add_extra_parent'); });
   $('giftOn').addEventListener('change', function (e) { state.giftOn = e.target.checked; changed(); if (e.target.checked) T.track('add_santa_gift'); });
-  $('giftQty').addEventListener('change', function (e) { state.giftQty = Number(e.target.value); state.giftTouched = true; changed(); });
 
   $('photoOk').addEventListener('change', function (e) {
     state.photoOk = e.target.checked;
@@ -371,7 +375,7 @@
     if (first) $('toPay').disabled = true;
     API.call('createHold', {
       slotId: state.slotId, children: state.children, extraParent: state.extraParent, giftQty: giftQty(),
-      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: giftNameList(),
+      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: giftNamesReady(),
       previousBookingId: state.hold ? state.hold.bookingId : undefined
     }).then(function (res) {
       if (seq !== holdSeq) return; // a newer change has been sent since
@@ -416,7 +420,10 @@
   function renderPayPanel() {
     var on = live();
     $('payPanel').hidden = !on;
+    // The pay bar (sticky on phones) shows one button: Pay (no hold yet), Pay online (Razorpay), or Payment done (UPI QR).
     $('toPay').hidden = on;
+    $('payOnline').hidden = !online();
+    $('paid').hidden = !(on && !online());
     $('chooseCard').classList.toggle('has-pay', on);
     if (!on) { clearInterval(timer); shownUri = null; return; }
     var h = state.hold;
@@ -840,7 +847,7 @@
   $('bookAnother').addEventListener('click', function () {
     T.track('book_another');
     state.hold = null; state.holdStale = false; state.result = null; state.shot = null; state.slotId = null;
-    state.children = 1; state.extraParent = false; state.giftOn = false; state.giftQty = 1; state.giftTouched = false; state.giftNames = [];
+    state.children = 1; state.extraParent = false; state.giftOn = false; state.giftNames = [];
     $('detailsForm').reset();
     clearShot();
     go('choose');

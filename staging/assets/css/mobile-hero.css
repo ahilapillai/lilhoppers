@@ -63,3 +63,10 @@
   .sh-bar::before { content: ''; position: absolute; left: 6px; right: 6px; top: -7px; height: 7px; background: #F9E588; }
   .sh-bar:active { background: #F0C800; }
 }
+
+/* The hero picture (tree on bigger screens, Santa on phones) opens the booking page: parents tap it a lot.
+   A quick wiggle answers the tap first (landing.js), then the booking page opens. */
+a.lh-tap-book { display: block; color: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lh-tap-book.is-tapped img, .lh-tap-book.is-tapped canvas { animation: lh-wiggle 0.32s ease-in-out; }
+@keyframes lh-wiggle { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-3deg) scale(1.03); } 75% { transform: rotate(3deg) scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .lh-tap-book.is-tapped img, .lh-tap-book.is-tapped canvas { animation: none; } }

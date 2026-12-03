@@ -40,3 +40,15 @@
     ctrl._my = clamp((e.beta - 40) / 25);
   });
 })();
+
+/* Tapping the hero picture (tree / Santa) books: a quick wiggle first so the tap feels answered, then the booking page. */
+(function () {
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.lh-tap-book');
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    e.preventDefault();
+    a.classList.add('is-tapped');
+    setTimeout(function () { window.location.href = a.href; }, 300);
+  });
+})();

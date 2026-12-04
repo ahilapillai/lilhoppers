@@ -98,3 +98,18 @@ price: the main site is always ₹899, even for someone who opened her link befo
 - `bhuvya/index.html` is a copy of `book.html` made by `tools/partner_pages.py`. After changing `book.html`, run
   `python3 tools/partner_pages.py` (the browser tests fail if the copy is out of date).
 - To add a partner: add them to both `PARTNERS` lists, run the script, publish, and update Apps Script (New version).
+
+## Coupon codes
+
+Parents tap "Have a coupon code?" under the total on the booking page, type a code and tap Apply. A link like
+`lilhoppers.co/book.html?coupon=XMAS-7KQ2A` fills it in and applies it.
+
+- Codes are made on the admin page (Coupon codes → Generate codes): how many, the price per child (₹799 = ₹100 off),
+  uses per code (1 = one booking only, empty = no limit), who they're for, or one code with your own name (e.g. SCHOOL100).
+- They're kept in the **Coupons** tab of the Sheet (made the first time): Code, Price per child, Uses allowed, Note,
+  Created At. You can also type codes in there by hand. To switch a code off, set Uses allowed to 0 or delete the row.
+- The add-ons (extra parent, Santa gift) and the booking fee are charged as usual.
+- With the kids deals, the lower price wins: 2–4 kids pay ₹799 either way, 5+ kids get LILHOP5 (₹749) and the code
+  isn't used up.
+- A code counts as used while its booking is paid, being checked or held. An unpaid hold frees it after 20 minutes.
+- Bookings show the code in the Coupon column, on the admin page ("coupon XMAS-…", searchable) and in the alert subject.

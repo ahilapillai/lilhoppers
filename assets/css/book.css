@@ -303,3 +303,21 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 @media (max-width:520px){.bk-intro-tight h1{font-size:30px}.bk-slot-time{font-size:17px}.bk-slot{padding:10px 4px}}
 /* Without the 1-2-3 bar (paying online), the title sits closer to the header. */
 .bk-steps[hidden]~.bk-step{margin-top:12px}
+
+/* ---------- Coupon code (under the total): a quiet link that opens the field ---------- */
+.bk-coupon{display:flex;flex-direction:column;gap:8px}
+.bk-coupon-open{all:unset;box-sizing:border-box;align-self:flex-start;min-height:32px;cursor:pointer;font-size:14px;font-weight:700;color:#D2C8E6;text-decoration:underline;text-underline-offset:3px}
+.bk-coupon-open:focus-visible{outline:2px solid #FCD419;outline-offset:3px;border-radius:6px}
+.bk-coupon-form{display:flex;gap:8px}
+.bk-coupon-open[hidden],.bk-coupon-form[hidden],.bk-coupon-on[hidden],.bk-coupon-error[hidden],.bk-coupon-on .bk-link[hidden]{display:none}
+.bk-coupon-form input{flex:1 1 auto;min-width:0;height:44px;padding:0 12px;border:1.5px solid #D9CFEA;border-radius:12px;background:#fff;font:inherit;font-size:16px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2A1D45}
+.bk-coupon-form input::placeholder{text-transform:none;letter-spacing:0;font-weight:400;color:#8A7FA0}
+.bk-coupon-form input:focus{outline:3px solid #FCD419;outline-offset:1px}
+.bk-coupon-form input[aria-invalid=true]{border-color:#FF8A7A}
+.bk-coupon-apply{flex:0 0 auto;height:44px;padding:0 18px;border:1.5px solid #FCD419;border-radius:12px;background:transparent;color:#FCD419;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+.bk-coupon-apply:disabled{opacity:.6;cursor:default}
+.bk-coupon-on{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:14px;font-weight:700;color:#8FE3AD}
+.bk-coupon-on strong{letter-spacing:.04em}
+.bk-coupon-on.is-idle{color:#D2C8E6}
+.bk-coupon-on .bk-link{font-size:14px;color:#D2C8E6}
+.bk-coupon-error{margin:0;font-size:14px;font-weight:700;line-height:1.4;color:#FFB4A8}

@@ -65,7 +65,7 @@ var BOOKING_HEADERS = [
   'Extra Parent', 'Extra Parent Charge', 'Ticket Subtotal', 'Santa Gift Qty', 'Santa Gift Subtotal', 'Expected Total',
   'UPI Transaction ID', 'Screenshot URL', 'Screenshot Check', 'Screenshot Shows', 'Screenshot Check Note', 'Status', 'Payment Status', 'Verified Amount', 'Verified At',
   'Hold Expires At', 'Submitted At', 'Pending Email Sent At', 'Confirmation Email Sent At', 'Rejection Reason', 'Admin Notes', 'Rejection Email Sent At', 'Checked In At',
-  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID', 'Gift Names', 'Referral'
+  'Payment Method', 'Razorpay Order ID', 'Razorpay Payment ID', 'Gift Names', 'Referral', 'Coupon'
 ];
 
 var SLOT_HEADERS = ['Slot ID', 'Label', 'Time', 'Capacity'];
@@ -82,10 +82,11 @@ function partner_(ref) {
   return p ? { slug: key, name: p.name, code: p.code, childPrice: p.childPrice } : null;
 }
 
-/** The deals that apply: a partner's price (first, so it wins a tie) and the group deals. */
-function dealsFor_(partner) {
+/** The deals that apply: a coupon's price, a partner's price and the group deals (earlier ones win a tie). */
+function dealsFor_(partner, coupon) {
   var deals = (CONFIG.PRICES.GROUP_DEALS || []).slice();
   if (partner) deals.unshift({ code: partner.code, minChildren: 1, childPrice: partner.childPrice });
+  if (coupon) deals.unshift({ code: coupon.code, minChildren: 1, childPrice: coupon.childPrice });
   return deals;
 }
 
@@ -96,17 +97,17 @@ function pricesFor_(partner) {
   return p;
 }
 
-function groupDeal_(children, partner) {
+function groupDeal_(children, partner, coupon) {
   var best = null;
-  dealsFor_(partner).forEach(function (d) {
+  dealsFor_(partner, coupon).forEach(function (d) {
     if (children >= d.minChildren && (!best || d.childPrice < best.childPrice)) best = d;
   });
   return best;
 }
 
-function computeAmounts(children, extraParent, giftQty, partner) {
+function computeAmounts(children, extraParent, giftQty, partner, coupon) {
   var p = CONFIG.PRICES;
-  var deal = groupDeal_(children, partner);
+  var deal = groupDeal_(children, partner, coupon);
   var childPrice = deal ? deal.childPrice : p.CHILD_TICKET;
   var ticketsAtFull = children * p.CHILD_TICKET;
   var ticketSubtotal = children * childPrice; // what is charged for the tickets
@@ -143,7 +144,7 @@ function storedAmounts_(b) {
     a.ticketsAtFull = a.children * CONFIG.PRICES.CHILD_TICKET;
     a.discount = Math.max(0, a.ticketsAtFull - a.ticketSubtotal);
     var deal = null;
-    dealsFor_(partner).forEach(function (d) { if (!deal && d.childPrice === a.childPrice) deal = d; });
+    dealsFor_(partner, b.coupon ? { code: String(b.coupon), childPrice: a.childPrice } : null).forEach(function (d) { if (!deal && d.childPrice === a.childPrice) deal = d; });
     a.couponCode = a.discount && deal ? deal.code : '';
   }
   if (has(b.extraParentCharge)) a.extraParentCharge = Number(b.extraParentCharge);
@@ -152,6 +153,79 @@ function storedAmounts_(b) {
   if (has(b.expectedTotal)) a.bookingFee = Math.max(0, Number(b.expectedTotal) - items);
   a.total = items + a.bookingFee;
   return a;
+}
+
+/* ---------------- Coupon codes ---------------- */
+// Codes live in the Coupons tab of the Sheet: made with "Generate codes" on the admin page, or typed in by hand.
+// A code gives its price per child (the add-ons are charged as usual). Uses allowed: 1 = one-time code, a bigger number
+// to share one code, blank = no limit, 0 = switched off. A use counts while its booking is paid, being checked or held
+// (an unpaid hold frees the code again when it runs out). With the kids deals the lower price wins; the coupon wins a
+// tie, and only counts as used when it's the price applied.
+var COUPON_HEADERS = ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At'];
+var COUPON_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
+
+function couponKey_(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+/** The coupons as listed in the sheet (rows without a code are skipped). */
+function parseCoupons_(values) {
+  var out = [];
+  for (var i = 1; i < values.length; i++) {
+    var code = String(values[i][0] || '').trim().toUpperCase();
+    if (!couponKey_(code)) continue;
+    var rawPrice = values[i][1], rawUses = values[i][2];
+    var uses = rawUses === '' || rawUses === null || rawUses === undefined || /^\s*(unlimited|no limit|any)\s*$/i.test(String(rawUses)) ? null : Number(rawUses);
+    out.push({
+      code: code, key: couponKey_(code),
+      childPrice: rawPrice === '' || rawPrice === null || rawPrice === undefined ? NaN : Number(rawPrice),
+      usesAllowed: uses, note: String(values[i][3] || ''),
+      createdAt: values[i][4] instanceof Date ? values[i][4].toISOString() : String(values[i][4] || '')
+    });
+  }
+  return out;
+}
+
+/** Bookings using each coupon (by couponKey_): paid or being checked, and live holds. skipId: a hold being changed. */
+function couponUses_(bookings, nowMs, skipId) {
+  var uses = {};
+  bookings.forEach(function (b) {
+    if (!b.coupon || (skipId && String(b.bookingId) === skipId)) return;
+    var held = b.status === STATUS.AWAITING && holdIsLive(b, nowMs);
+    if (!(held || b.status === STATUS.VERIFIED || b.status === STATUS.PENDING)) return;
+    var k = couponKey_(b.coupon);
+    var u = uses[k] || (uses[k] = { paid: 0, held: 0, total: 0 });
+    if (held) u.held++; else u.paid++;
+    u.total++;
+  });
+  return uses;
+}
+
+/** Checks a coupon code. Returns {ok, value: {code, childPrice}} or {ok: false, code, error}. */
+function checkCoupon_(raw, coupons, bookings, nowMs, skipId) {
+  var key = couponKey_(raw);
+  if (!key) return { ok: false, code: 'NO_COUPON', error: 'Enter your coupon code.' };
+  var deal = (CONFIG.PRICES.GROUP_DEALS || []).filter(function (d) { return couponKey_(d.code) === key; })[0];
+  if (deal) return { ok: false, code: 'COUPON_AUTO', error: deal.code + ' is added by itself when you book ' + deal.minChildren + ' or more kids.' };
+  var c = coupons.filter(function (x) { return x.key === key; })[0];
+  if (!c || !(c.childPrice >= 0 && c.childPrice < CONFIG.PRICES.CHILD_TICKET)) return { ok: false, code: 'COUPON_UNKNOWN', error: "This coupon code isn't valid. Check it and try again." };
+  if (c.usesAllowed !== null && !(c.usesAllowed > 0)) return { ok: false, code: 'COUPON_OFF', error: 'This coupon code is no longer valid.' };
+  var u = couponUses_(bookings, nowMs, skipId)[key];
+  if (c.usesAllowed !== null && u && u.total >= c.usesAllowed) {
+    return { ok: false, code: 'COUPON_USED', error: c.usesAllowed === 1 ? 'This coupon code has already been used.' : 'This coupon code has been used up.' };
+  }
+  return { ok: true, value: { code: c.code, childPrice: c.childPrice } };
+}
+
+/** New random codes like XMAS-7KQ2A, none matching a code in `taken` (couponKey_ → true). */
+function newCouponCodes_(count, prefix, taken) {
+  var out = [];
+  while (out.length < count) {
+    var code = prefix + '-';
+    for (var i = 0; i < 5; i++) code += COUPON_CHARS.charAt(Math.floor(Math.random() * COUPON_CHARS.length));
+    if (taken[couponKey_(code)]) continue;
+    taken[couponKey_(code)] = true;
+    out.push(code);
+  }
+  return out;
 }
 
 function toInt(v) {
@@ -280,7 +354,9 @@ function doPost(e) {
       cancelHold: apiCancelHold,
       submitBooking: apiSubmitBooking,
       verifyPayment: apiVerifyPayment,
+      checkCoupon: apiCheckCoupon,
       adminList: adminOnly(apiAdminList),
+      adminGenerateCoupons: adminOnly(apiAdminGenerateCoupons),
       adminVerify: adminOnly(apiAdminVerify),
       adminReject: adminOnly(apiAdminReject),
       adminUpdateCapacity: adminOnly(apiAdminUpdateCapacity),
@@ -321,6 +397,12 @@ function apiAvailability(p) {
   };
 }
 
+/** "Apply" on the booking page: is this coupon code good right now? (Checked again when they tap Pay.) */
+function apiCheckCoupon(p) {
+  var c = checkCoupon_(p && p.coupon, readCoupons_(), readBookings().map(function (r) { return r.b; }), Date.now(), p && p.previousBookingId ? String(p.previousBookingId) : '');
+  return c.ok ? { ok: true, coupon: c.value } : c;
+}
+
 function apiCreateHold(p) {
   var slots = readSlots();
   var v = validateSelection(p, slots);
@@ -352,7 +434,15 @@ function apiCreateHold(p) {
     }
     // Came through a partner's link (lilhoppers.co/bhuvya): their price, and the booking is tagged with their name.
     var partner = partner_(p.ref) || (prev ? partner_(prev.b.ref) : null);
-    var amounts = computeAmounts(sel.children, sel.extraParent, sel.giftQty, partner);
+    // A coupon code: checked again here (inside the lock), leaving out this booking's own earlier hold.
+    var coupon = null;
+    if (p.coupon) {
+      var cc = checkCoupon_(p.coupon, readCoupons_(), rows.map(function (r) { return r.b; }), now, prev ? String(prev.b.bookingId) : '');
+      if (!cc.ok) return cc;
+      coupon = cc.value;
+    }
+    var amounts = computeAmounts(sel.children, sel.extraParent, sel.giftQty, partner, coupon);
+    var usedCoupon = coupon && amounts.couponCode === coupon.code ? coupon.code : ''; // not used when a kids deal is lower
     var holdExpires = new Date(now + CONFIG.HOLD_MINUTES * 60000);
     var fields = {
       'Slot ID': sel.slot.id, 'Slot Time': sel.slot.time,
@@ -363,6 +453,7 @@ function apiCreateHold(p) {
     if (contact) { fields['Email'] = contact.email; fields['Phone'] = contact.phone; }
     if (sel.giftNames) fields['Gift Names'] = sel.giftNames.join(', ');
     if (partner) fields['Referral'] = partner.name;
+    if (usedCoupon || (prev && prev.b.coupon)) fields['Coupon'] = usedCoupon;
     var id = prev ? String(prev.b.bookingId) : newBookingId_(rows);
     // Paying online: a Razorpay order for this exact total, tagged with the booking ID. Each change makes a new order
     // (the amount changes). If Razorpay can't be reached, the hold still stands and the page shows the UPI QR instead.
@@ -392,6 +483,7 @@ function apiCreateHold(p) {
       upi: { id: CONFIG.UPI_ID, payee: CONFIG.UPI_PAYEE, uri: upiUri(amounts.total, id) }
     };
     if (order) res.razorpay = { keyId: rzp.id, orderId: order.id, amount: order.amount, currency: order.currency, test: rzp.test };
+    if (coupon) res.coupon = { code: coupon.code, childPrice: coupon.childPrice, applied: !!usedCoupon };
     return res;
   });
 }
@@ -640,10 +732,47 @@ function apiAdminList() {
     if (b.status === STATUS.AWAITING && !holdIsLive(b, now)) b.status = STATUS.ABANDONED + ' (hold expired)';
     return b;
   }).reverse();
+  var uses = couponUses_(rows.map(function (r) { return r.b; }), now, '');
+  var coupons = readCoupons_().map(function (c) {
+    var u = uses[c.key] || { paid: 0, held: 0 };
+    return { code: c.code, childPrice: c.childPrice, usesAllowed: c.usesAllowed, note: c.note, createdAt: c.createdAt, paid: u.paid, held: u.held };
+  });
   return {
-    ok: true, slots: slotView, totals: { capacity: totalCapacity, counted: totalCounted }, bookings: bookings, prices: CONFIG.PRICES,
+    ok: true, slots: slotView, totals: { capacity: totalCapacity, counted: totalCounted }, bookings: bookings, prices: CONFIG.PRICES, coupons: coupons,
     checkin: { url: CONFIG.SITE_URL + '/checkin', passcode: PropertiesService.getScriptProperties().getProperty('VOLUNTEER_PASSCODE') || '' }
   };
+}
+
+/**
+ * "Generate codes" on the admin page: adds codes to the Coupons tab (made the first time).
+ * count codes like XMAS-7KQ2A, or one code with the name given (p.code). childPrice: the price per child with the code.
+ * usesAllowed: 1 = one-time; blank/null = no limit. note: who they're for.
+ */
+function apiAdminGenerateCoupons(p) {
+  var custom = String(p.code || '').trim().toUpperCase().replace(/\s+/g, '');
+  var count = custom ? 1 : toInt(p.count);
+  var price = toInt(p.childPrice);
+  var uses = p.usesAllowed === '' || p.usesAllowed === null || p.usesAllowed === undefined ? null : toInt(p.usesAllowed);
+  var prefix = String(p.prefix || 'XMAS').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'XMAS';
+  var note = String(p.note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
+  if (custom && !/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(custom)) return { ok: false, code: 'BAD_CODE', error: 'A code is 3 to 24 letters or numbers (a dash is fine).' };
+  if (!(count >= 1 && count <= 200)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
+  if (!(price >= 0 && price < CONFIG.PRICES.CHILD_TICKET)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + rupees(CONFIG.PRICES.CHILD_TICKET) + '.' };
+  if (uses !== null && !(uses >= 1 && uses <= 10000)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
+  return withLock(function () {
+    var sh = couponSheet_(true);
+    var taken = {};
+    parseCoupons_(sh.getDataRange().getValues()).forEach(function (c) { taken[c.key] = true; });
+    (CONFIG.PRICES.GROUP_DEALS || []).forEach(function (d) { taken[couponKey_(d.code)] = true; });
+    Object.keys(CONFIG.PARTNERS || {}).forEach(function (k) { taken[couponKey_(CONFIG.PARTNERS[k].code)] = true; });
+    if (custom && taken[couponKey_(custom)]) return { ok: false, code: 'CODE_TAKEN', error: custom + ' already exists.' };
+    var codes = custom ? [custom] : newCouponCodes_(count, prefix, taken);
+    var at = new Date();
+    var start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, codes.length, 1).setNumberFormat('@'); // codes stay text
+    sh.getRange(start, 1, codes.length, COUPON_HEADERS.length).setValues(codes.map(function (c) { return [c, price, uses === null ? '' : uses, note, at]; }));
+    return { ok: true, codes: codes, childPrice: price, usesAllowed: uses, note: note };
+  });
 }
 
 function apiAdminVerify(p) {
@@ -926,7 +1055,7 @@ var KEY_BY_HEADER = {
   'Verified At': 'verifiedAt', 'Hold Expires At': 'holdExpiresAt', 'Submitted At': 'submittedAt',
   'Pending Email Sent At': 'pendingEmailSentAt', 'Confirmation Email Sent At': 'confirmationEmailSentAt',
   'Rejection Reason': 'rejectionReason', 'Admin Notes': 'adminNotes', 'Rejection Email Sent At': 'rejectionEmailSentAt', 'Checked In At': 'checkedInAt',
-  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId', 'Gift Names': 'giftNames', 'Referral': 'ref'
+  'Payment Method': 'paymentMethod', 'Razorpay Order ID': 'rzpOrderId', 'Razorpay Payment ID': 'rzpPaymentId', 'Gift Names': 'giftNames', 'Referral': 'ref', 'Coupon': 'coupon'
 };
 
 function spreadsheet_() {
@@ -938,6 +1067,23 @@ function sheet_(name) {
   var sh = spreadsheet_().getSheetByName(name);
   if (!sh) throw new Error('Missing sheet "' + name + '". Run setup() first.');
   return sh;
+}
+
+function couponSheet_(create) {
+  var ss = spreadsheet_();
+  var sh = ss.getSheetByName('Coupons');
+  if (!sh && create) {
+    sh = ss.insertSheet('Coupons');
+    sh.appendRow(COUPON_HEADERS);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, COUPON_HEADERS.length).setFontWeight('bold').setBackground('#F1ECFA');
+  }
+  return sh;
+}
+
+function readCoupons_() {
+  var sh = couponSheet_(false);
+  return sh ? parseCoupons_(sh.getDataRange().getValues()) : [];
 }
 
 function readSlots() {
@@ -1125,7 +1271,7 @@ function sendBookingAlert_(b, refund, problem) {
   var subject = (test ? '[TEST] ' : '') + (refund
     ? 'Action needed: ' + b.bookingId + ' paid after ' + b.slotTime + ' filled up (' + rupees(a.total) + ')'
     : problem ? 'Check booking ' + b.bookingId + ': paid twice'
-    : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total) + (online ? ' · paid online' : '') + (b.ref ? ' · via ' + b.ref : ''));
+    : 'New booking ' + b.bookingId + ' · ' + b.slotTime + ' · ' + kids + ' · ' + rupees(a.total) + (online ? ' · paid online' : '') + (b.ref ? ' · via ' + b.ref : '') + (b.coupon ? ' · coupon ' + b.coupon : ''));
   var row = function (k, v) { return '<tr><td style="padding:5px 12px 5px 0;color:#5E5470;vertical-align:top">' + k + '</td><td style="padding:5px 0">' + v + '</td></tr>'; };
   var extras = [];
   if (a.extraParent) extras.push('extra parent');

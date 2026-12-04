@@ -21,7 +21,7 @@
   ];
   function load() {
     try { var d = JSON.parse(localStorage.getItem(KEY)); if (d && d.slots) return d; } catch (e) {}
-    return { slots: JSON.parse(JSON.stringify(SLOTS)), bookings: [] };
+    return { slots: JSON.parse(JSON.stringify(SLOTS)), bookings: [], coupons: [] };
   }
   function save(db) {
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {
@@ -72,7 +72,11 @@
     var isAdmin = /^admin/.test(p.action);
     var isStaff = /^(staffCheck|checkin)/.test(p.action);
     if ((isAdmin || isStaff) && p.passcode !== 'demo') return { ok: false, code: 'UNAUTHORISED', error: 'Wrong passcode. In demo mode the passcode is "demo".' };
-    if (p.action === 'availability') {
+    db.coupons = db.coupons || [];
+    if (p.action === 'checkCoupon') {
+      var ck = checkCoupon(db, p.coupon, now, p.previousBookingId);
+      return ck.ok ? { ok: true, coupon: ck.value } : ck;
+    } else if (p.action === 'availability') {
       var u0 = usage(db, now);
       var pa = partner(p.ref);
       out = { ok: true, prices: pricesFor(p.ref), partner: pa ? { name: pa.name, childPrice: pa.childPrice } : null, maxChildren: cfg.MAX_CHILDREN, holdMinutes: cfg.HOLD_MINUTES,
@@ -100,16 +104,24 @@
       if (used >= slot.capacity) { save(db); return { ok: false, code: 'SOLD_OUT', error: slot.label + ' is sold out. Please choose another slot.' }; }
       if (used + n > slot.capacity) { save(db); return { ok: false, code: 'NOT_ENOUGH_PLACES', error: "There aren't enough places left in " + slot.label + ' for ' + n + ' children. Try another slot or fewer children.' }; }
       var refName = partner(p.ref) ? partner(p.ref).name : (prev && prev.ref) || '';
-      var a = P.computeAmounts(pricesFor(refName), n, p.extraParent === true, g);
+      var cp = null;
+      if (p.coupon) {
+        var ck2 = checkCoupon(db, p.coupon, now, prev ? prev.bookingId : '');
+        if (!ck2.ok) { save(db); return ck2; }
+        cp = ck2.value;
+      }
+      var a = P.computeAmounts(pricesFor(refName, cp), n, p.extraParent === true, g);
+      var usedCp = cp && a.couponCode === cp.code ? cp : null;
       if (prev) db.bookings.splice(db.bookings.indexOf(prev), 1);
       var id = prev ? prev.bookingId : 'LH-DEMO' + Math.floor(100 + Math.random() * 900);
       var b = { bookingId: id, createdAt: new Date(now).toISOString(), slotId: slot.id, slotTime: slot.time, children: n, childNames: '', parentName: '', email: em, phone: ph,
         extraParent: a.extraParent ? 'Yes' : 'No', extraParentCharge: a.extraParentCharge, ticketSubtotal: a.ticketSubtotal, giftQty: a.giftQty, giftSubtotal: a.giftSubtotal,
-        giftNames: gn ? gn.join(', ') : (prev && prev.giftNames) || '', ref: refName, expectedTotal: a.total, utr: '', screenshotUrl: '', status: 'Awaiting Payment', paymentStatus: 'Not paid', verifiedAmount: '', verifiedAt: '',
+        giftNames: gn ? gn.join(', ') : (prev && prev.giftNames) || '', ref: refName, coupon: usedCp ? usedCp.code : '', couponPrice: usedCp ? usedCp.childPrice : '', expectedTotal: a.total, utr: '', screenshotUrl: '', status: 'Awaiting Payment', paymentStatus: 'Not paid', verifiedAmount: '', verifiedAt: '',
         holdExpiresAt: new Date(now + cfg.HOLD_MINUTES * 60000).toISOString(), submittedAt: '', rejectionReason: '', adminNotes: '' };
       db.bookings.push(b);
       out = { ok: true, bookingId: id, slot: { id: slot.id, label: slot.label, time: slot.time }, amounts: a, holdExpiresAt: b.holdExpiresAt,
         upi: { id: cfg.UPI_ID, payee: cfg.UPI_PAYEE, uri: P.upiUri(cfg.UPI_ID, cfg.UPI_PAYEE, a.total, id) } };
+      if (cp) out.coupon = { code: cp.code, childPrice: cp.childPrice, applied: !!usedCp };
       // book.html?pay=razorpay: a stand-in Razorpay order (demoCheckout below plays the payment window).
       if (p.pay === 'razorpay') {
         b.paymentMethod = 'Razorpay (demo)'; b.rzpOrderId = 'order_DEMO' + Math.floor(100000 + Math.random() * 900000);
@@ -128,7 +140,7 @@
         vp.rzpPaymentId = p.razorpay_payment_id; vp.paymentMethod = 'Razorpay (demo) · UPI';
       }
       out = { ok: true, bookingId: vp.bookingId, status: vp.status, paymentStatus: vp.paymentStatus, slot: { id: vp.slotId, time: vp.slotTime },
-        amounts: P.computeAmounts(pricesFor(vp.ref), vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
+        amounts: P.computeAmounts(pricesFor(vp.ref, savedCoupon(vp)), vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
     } else if (p.action === 'submitBooking') {
       var s = find(db, p.bookingId);
       if (!s) return { ok: false, code: 'NOT_FOUND', error: 'We could not find this booking. Please start again.' };
@@ -146,7 +158,7 @@
         s.status = 'Pending Verification'; s.paymentStatus = 'Pending'; s.submittedAt = new Date(now).toISOString();
       }
       out = { ok: true, bookingId: s.bookingId, status: s.status, paymentStatus: s.paymentStatus, slot: { id: s.slotId, time: s.slotTime },
-        amounts: P.computeAmounts(pricesFor(s.ref), s.children, s.extraParent === 'Yes', s.giftQty) };
+        amounts: P.computeAmounts(pricesFor(s.ref, savedCoupon(s)), s.children, s.extraParent === 'Yes', s.giftQty) };
     } else if (p.action === 'adminList') {
       var u1 = usage(db, now), tc = 0, tt = 0;
       out = { ok: true, prices: cfg.PRICES, slots: db.slots.map(function (sl) {
@@ -157,7 +169,31 @@
         var copy = Object.assign({}, bk); if (copy.status === 'Awaiting Payment' && !live(copy, now)) copy.status = 'Abandoned (hold expired)'; return copy;
       }) };
       out.totals = { capacity: tc, counted: tt };
+      var cu = couponUses(db, now, '');
       out.checkin = { url: location.origin + '/checkin', passcode: 'demo' };
+      out.coupons = db.coupons.map(function (c) { var x = cu[couponKey(c.code)] || { paid: 0, held: 0 }; return Object.assign({}, c, { paid: x.paid, held: x.held }); });
+    } else if (p.action === 'adminGenerateCoupons') {
+      // Same rules as apiAdminGenerateCoupons() in Code.gs.
+      var custom = String(p.code || '').trim().toUpperCase().replace(/\s+/g, '');
+      var cnt = custom ? 1 : Number(p.count), price = Number(p.childPrice);
+      var uses = p.usesAllowed === '' || p.usesAllowed === null || p.usesAllowed === undefined ? null : Number(p.usesAllowed);
+      if (custom && !/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(custom)) return { ok: false, code: 'BAD_CODE', error: 'A code is 3 to 24 letters or numbers (a dash is fine).' };
+      if (!(cnt >= 1 && cnt <= 200 && Math.floor(cnt) === cnt)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
+      if (!(price >= 0 && price < cfg.PRICES.CHILD_TICKET && Math.floor(price) === price)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + P.rupees(cfg.PRICES.CHILD_TICKET) + '.' };
+      if (uses !== null && !(uses >= 1 && uses <= 10000 && Math.floor(uses) === uses)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
+      var taken = {};
+      db.coupons.concat(cfg.PRICES.GROUP_DEALS || []).forEach(function (c) { taken[couponKey(c.code)] = true; });
+      Object.keys(cfg.PARTNERS || {}).forEach(function (k) { taken[couponKey(cfg.PARTNERS[k].code)] = true; });
+      if (custom && taken[couponKey(custom)]) return { ok: false, code: 'CODE_TAKEN', error: custom + ' already exists.' };
+      var prefix = String(p.prefix || 'XMAS').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'XMAS', codes = custom ? [custom] : [];
+      var CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      while (codes.length < cnt) {
+        var nc = prefix + '-'; for (var q = 0; q < 5; q++) nc += CH.charAt(Math.floor(Math.random() * CH.length));
+        if (!taken[couponKey(nc)]) { taken[couponKey(nc)] = true; codes.push(nc); }
+      }
+      var note = String(p.note || '').trim().slice(0, 80);
+      codes.forEach(function (c) { db.coupons.push({ code: c, childPrice: price, usesAllowed: uses, note: note, createdAt: new Date(now).toISOString() }); });
+      out = { ok: true, codes: codes, childPrice: price, usesAllowed: uses, note: note };
     } else if (p.action === 'adminVerify') {
       var v = find(db, p.bookingId);
       if (!v || v.status !== 'Pending Verification') return { ok: false, code: 'BAD_STATE', error: 'Only bookings that are Pending Verification can be verified.' };
@@ -203,10 +239,39 @@
     var key = String(ref || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     return (cfg.PARTNERS || {})[key] || null;
   }
-  function pricesFor(ref) {
+  function pricesFor(ref, coupon) {
     var pa = partner(ref), x = JSON.parse(JSON.stringify(cfg.PRICES));
     if (pa) x.GROUP_DEALS = [{ code: pa.code, minChildren: 1, childPrice: pa.childPrice }].concat(x.GROUP_DEALS || []);
+    if (coupon) x.GROUP_DEALS = [{ code: coupon.code, minChildren: 1, childPrice: coupon.childPrice }].concat(x.GROUP_DEALS || []);
     return x;
+  }
+
+  /* Coupon codes, as the backend does them (checkCoupon_() in Code.gs). Generated on the admin page in demo mode too. */
+  function couponKey(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function savedCoupon(b) { return b.coupon ? { code: b.coupon, childPrice: Number(b.couponPrice) } : null; }
+  function couponUses(db, now, skipId) {
+    var u = {};
+    db.bookings.forEach(function (b) {
+      if (!b.coupon || (skipId && b.bookingId === skipId)) return;
+      var held = live(b, now);
+      if (!(held || b.status === 'Verified' || b.status === 'Pending Verification')) return;
+      var x = u[couponKey(b.coupon)] || (u[couponKey(b.coupon)] = { paid: 0, held: 0, total: 0 });
+      if (held) x.held++; else x.paid++;
+      x.total++;
+    });
+    return u;
+  }
+  function checkCoupon(db, raw, now, skipId) {
+    var key = couponKey(raw);
+    if (!key) return { ok: false, code: 'NO_COUPON', error: 'Enter your coupon code.' };
+    var deal = (cfg.PRICES.GROUP_DEALS || []).filter(function (d) { return couponKey(d.code) === key; })[0];
+    if (deal) return { ok: false, code: 'COUPON_AUTO', error: deal.code + ' is added by itself when you book ' + deal.minChildren + ' or more kids.' };
+    var c = (db.coupons || []).filter(function (x) { return couponKey(x.code) === key; })[0];
+    if (!c || !(c.childPrice >= 0 && c.childPrice < cfg.PRICES.CHILD_TICKET)) return { ok: false, code: 'COUPON_UNKNOWN', error: "This coupon code isn't valid. Check it and try again." };
+    if (c.usesAllowed !== null && !(c.usesAllowed > 0)) return { ok: false, code: 'COUPON_OFF', error: 'This coupon code is no longer valid.' };
+    var x = couponUses(db, now, skipId)[key];
+    if (c.usesAllowed !== null && x && x.total >= c.usesAllowed) return { ok: false, code: 'COUPON_USED', error: c.usesAllowed === 1 ? 'This coupon code has already been used.' : 'This coupon code has been used up.' };
+    return { ok: true, value: { code: c.code, childPrice: c.childPrice } };
   }
 
   /* Demo mode's stand-in for Razorpay's checkout: "pays" straight away. For tests, window.LH_DEMO_PAY = 'fail' or 'dismiss'. */

@@ -606,7 +606,7 @@ with sync_playwright() as p:
     cp = cc.new_page(); cp.on('pageerror', lambda e: cerr.append(str(e)))
     cp.goto(BASE + '/book.html?pay=razorpay'); cp.wait_for_selector('.bk-slot'); cp.evaluate("window.LH_DEMO_PAY = 'pay'")
     cp.click('.bk-slot >> nth=0'); cp.wait_for_timeout(150)
-    check(cp.is_visible('#couponOpen') and cp.locator('#couponForm').is_hidden() and cp.inner_text('#couponOpen') == 'Have a coupon code?', 'coupons: a quiet "Have a coupon code?" link under the total; the field stays closed')
+    check(cp.is_visible('#couponOpen') and cp.locator('#couponForm').is_hidden() and cp.inner_text('#couponOpen') == 'Have a coupon code?', 'coupons: a quiet "Have a coupon code?" link; the field stays closed')
     cp.click('#couponOpen')
     check(cp.is_visible('#couponInput') and cp.evaluate('document.activeElement.id') == 'couponInput', 'coupons: tapping it opens the field, ready to type')
     cp.fill('#couponInput', 'NOPE1'); cp.click('#couponApply'); cp.wait_for_selector('#couponError:not([hidden])')
@@ -669,12 +669,20 @@ with sync_playwright() as p:
     check('already been used' in pa.inner_text('#chooseError') and 'taken off' in pa.inner_text('#chooseError') and pa.inner_text('#sumPeek') == '₹938' and pa.locator('#couponOn').is_hidden(),
           'coupons: used by someone else before Pay: taken off, total back to ₹938, and it says why (%s)' % pa.inner_text('#chooseError'))
 
-    # desktop: the field sits under the total
-    dp = rb.new_context(viewport={'width': 1280, 'height': 900}).new_page(); dp.on('pageerror', lambda e: cerr.append(str(e)))
-    dp.goto(BASE + '/book.html'); dp.wait_for_selector('.bk-slot'); dp.click('.bk-slot >> nth=0'); dp.click('#couponOpen'); dp.wait_for_timeout(100)
-    tb = dp.locator('#chooseCard .bk-total').bounding_box(); fb = dp.locator('#couponForm').bounding_box(); pbx = dp.locator('#toPay').bounding_box()
-    check(tb['y'] < fb['y'] < pbx['y'], 'coupons: on desktop the field sits between the total and Pay')
-    dp.locator('#chooseCard').screenshot(path=f'{OUT}/coupons-book-desktop.png')
+    # the link sits under "How many children?" and its deal line, with some space, above Add-ons (phone and desktop)
+    for vp in ({'width': 390, 'height': 844}, {'width': 1280, 'height': 900}):
+        dp = rb.new_context(viewport=vp).new_page(); dp.on('pageerror', lambda e: cerr.append(str(e)))
+        dp.goto(BASE + '/book.html'); dp.wait_for_selector('.bk-slot'); dp.click('.bk-slot >> nth=0'); dp.wait_for_timeout(100)
+        lg = dp.locator('.bk-group-kids .bk-legend').bounding_box(); st = dp.locator('.bk-group-kids .bk-stepper').bounding_box()
+        nt = dp.locator('#kidsNote').bounding_box(); dl = dp.locator('#kidsDeal').bounding_box(); ln = dp.locator('#couponOpen').bounding_box()
+        ao = dp.locator('.bk-group-sep .bk-legend >> nth=0').bounding_box()
+        check(abs((lg['y'] + lg['height'] / 2) - (st['y'] + st['height'] / 2)) < 6 and abs(nt['x'] - lg['x']) < 2 and abs(dl['x'] - lg['x']) < 2,
+              'kids (%dpx): heading and stepper on one row; "1 kid + 1 parent" and the deal line under the heading, on the left' % vp['width'])
+        gap = ln['y'] - (dl['y'] + dl['height'])
+        check(abs(ln['x'] - lg['x']) < 2 and 14 <= gap <= 30 and ln['y'] + ln['height'] < ao['y'], 'kids (%dpx): "Have a coupon code?" under the deal line with some space (%dpx), above Add-ons' % (vp['width'], gap))
+        if vp['width'] > 1000:
+            dp.click('#couponOpen'); dp.wait_for_timeout(100)
+            dp.locator('.bk-card-groups').screenshot(path=f'{OUT}/coupons-book-desktop.png')
     check(not cerr, 'coupons: no script errors ' + str(cerr[:2]))
     cc.close()
 

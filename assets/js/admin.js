@@ -56,6 +56,7 @@
       data = res;
       $('login').hidden = true; $('dash').hidden = false; $('topActions').hidden = false;
       renderSlots();
+      renderCoupons();
       renderSlotFilter();
       renderRows();
       if (!fromLogin) toast('Updated');
@@ -123,6 +124,55 @@
     });
   }
 
+  /* ---------------- coupon codes ---------------- */
+  function renderCoupons() {
+    var list = data.coupons || [];
+    // Paid coupon bookings: how many, kids and money.
+    var paid = data.bookings.filter(function (b) { return b.coupon && b.status === 'Verified'; });
+    var kids = paid.reduce(function (n, b) { return n + (Number(b.children) || 0); }, 0);
+    var money = paid.reduce(function (n, b) { return n + (Number(b.verifiedAmount || b.expectedTotal) || 0); }, 0);
+    $('couponTotals').innerHTML = list.length
+      ? 'Used: <strong>' + paid.length + '</strong> ' + (paid.length === 1 ? 'booking' : 'bookings') + ', ' + kids + (kids === 1 ? ' kid' : ' kids') + ', ' + P.rupees(money)
+      : '';
+    $('couponList').hidden = !list.length;
+    var usedUp = list.filter(function (c) { return c.usesAllowed !== null && c.paid + c.held >= c.usesAllowed; }).length;
+    $('couponListHead').textContent = 'All codes (' + list.length + (usedUp ? ', ' + usedUp + ' used up' : '') + ')';
+    $('couponRows').innerHTML = list.slice().reverse().map(function (c) {
+      var limit = c.usesAllowed === null ? 'no limit' : c.usesAllowed === 0 ? 'switched off' : String(c.usesAllowed);
+      var full = c.usesAllowed !== null && c.paid + c.held >= c.usesAllowed;
+      return '<tr' + (full ? ' class="ad-used-up"' : '') + '><td><span class="ad-id">' + esc(c.code) + '</span></td>' +
+        '<td>' + (isFinite(c.childPrice) && c.childPrice !== null ? P.rupees(c.childPrice) : '—') + '</td>' +
+        '<td>' + c.paid + ' of ' + limit + (c.held ? '<small>+ ' + c.held + ' on hold</small>' : '') + '</td>' +
+        '<td>' + (esc(c.note) || '<small>—</small>') + '</td><td><small>' + esc(when(c.createdAt)) + '</small></td></tr>';
+    }).join('');
+  }
+  $('couponForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = $('cGo'), code = $('cCode').value.trim();
+    var body = { passcode: pass(), count: Number($('cCount').value), childPrice: Number($('cPrice').value), usesAllowed: $('cUses').value === '' ? '' : Number($('cUses').value), note: $('cNote').value.trim() };
+    if (code) body.code = code;
+    btn.disabled = true; show($('cError'), '');
+    API.call('adminGenerateCoupons', body).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) { show($('cError'), res.error); return; }
+      var n = res.codes.length;
+      $('newCodesHead').textContent = n + (n === 1 ? ' new code' : ' new codes') + ' · ' + P.rupees(res.childPrice) + ' per child · ' +
+        (res.usesAllowed === null ? 'no limit' : res.usesAllowed === 1 ? 'one booking each' : res.usesAllowed + ' bookings each') + (res.note ? ' · ' + res.note : '');
+      $('newCodesList').value = res.codes.join('\n');
+      $('newCodesList').rows = Math.min(10, Math.max(2, n));
+      $('newCodes').hidden = false;
+      $('cCode').value = '';
+      toast(n === 1 ? 'Code ' + res.codes[0] + ' made' : n + ' codes made');
+      load(true);
+    });
+  });
+  $('copyCodes').addEventListener('click', function () {
+    var ta = $('newCodesList'), btn = this;
+    var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy all'; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); document.execCommand('copy'); done(); });
+    else { ta.select(); document.execCommand('copy'); done(); }
+  });
+
   function renderSlotFilter() {
     var sel = $('fSlot');
     var keep = sel.value;
@@ -142,7 +192,7 @@
       if (st !== 'active' && st !== 'all' && status.indexOf(st) !== 0) return false;
       if (sl !== 'all' && b.slotId !== sl) return false;
       if (q) {
-        var hay = [b.bookingId, b.parentName, b.email, b.phone, b.childNames, b.utr, b.ref].join(' ').toLowerCase();
+        var hay = [b.bookingId, b.parentName, b.email, b.phone, b.childNames, b.utr, b.ref, b.coupon].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -167,7 +217,7 @@
   function breakdown(b) {
     var each = Number(b.children) ? Number(b.ticketSubtotal) / Number(b.children) : data.prices.CHILD_TICKET;
     var pa = b.ref && (cfg.PARTNERS || {})[String(b.ref).toLowerCase()];
-    var deal = pa && pa.childPrice === each ? pa : (data.prices.GROUP_DEALS || []).filter(function (d) { return d.childPrice === each; })[0];
+    var deal = b.coupon ? { code: b.coupon } : pa && pa.childPrice === each ? pa : (data.prices.GROUP_DEALS || []).filter(function (d) { return d.childPrice === each; })[0];
     var rows = '<dt>Tickets ' + b.children + ' × ' + P.rupees(each) + (deal ? ' (' + esc(deal.code) + ')' : '') + '</dt><dd>' + money(b.ticketSubtotal) + '</dd>' +
       '<dt>Extra parent</dt><dd>' + (b.extraParent === 'Yes' ? money(b.extraParentCharge) : '—') + '</dd>' +
       '<dt>Santa gift × ' + (Number(b.giftQty) || 0) + (b.giftNames ? ' (for ' + esc(b.giftNames) + ')' : '') + '</dt><dd>' + money(b.giftSubtotal) + '</dd>';
@@ -195,7 +245,7 @@
       if (b.status === 'Pending Verification') actions = '<button class="ad-btn ad-btn-sm" data-act="verify" data-i="' + i + '">Send confirmation</button>';
       if (b.status === 'Pending Verification' || b.status === 'Verified' || /^Awaiting/.test(b.status)) actions += '<button class="ad-btn ad-btn-sm ad-btn-ghost" data-act="reject" data-i="' + i + '">Reject</button>';
       return '<tr>' +
-        '<td><span class="ad-id">' + esc(b.bookingId) + '</span><small>' + esc(when(b.createdAt)) + '</small>' + (b.ref ? '<span class="ad-check ad-c-ref">via ' + esc(b.ref) + '</span>' : '') + '</td>' +
+        '<td><span class="ad-id">' + esc(b.bookingId) + '</span><small>' + esc(when(b.createdAt)) + '</small>' + (b.ref ? '<span class="ad-check ad-c-ref">via ' + esc(b.ref) + '</span>' : '') + (b.coupon ? '<span class="ad-check ad-c-coupon">coupon ' + esc(b.coupon) + '</span>' : '') + '</td>' +
         '<td>' + esc(slot ? slot.label : b.slotId) + '<small>' + esc(b.slotTime) + '</small></td>' +
         '<td>' + (esc(b.parentName) || '<small>Not given yet</small>') + (b.email ? '<small><a href="mailto:' + esc(b.email) + '">' + esc(b.email) + '</a></small>' : '') + (b.phone ? '<small>' + esc(b.phone) + '</small>' : '') + '</td>' +
         '<td><strong>' + esc(b.children) + '</strong><small>' + esc(b.childNames) + '</small></td>' +

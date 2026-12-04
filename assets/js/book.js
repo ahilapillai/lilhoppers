@@ -15,12 +15,12 @@
   var state = {
     step: 'choose', slots: [], slotId: null, children: 1, extraParent: false,
     giftOn: false, photoOk: true, hold: null, holdStale: false, result: null, shot: null,
-    email: '', phone: '', pay: '', giftNames: []
+    email: '', phone: '', pay: '', giftNames: [], coupon: null
   };
   try {
     var saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
     if (saved && (saved.hold || saved.result)) Object.assign(state, saved);
-    else if (saved) { state.email = saved.email || ''; state.phone = saved.phone || ''; } // keep the contact typed so far
+    else if (saved) { state.email = saved.email || ''; state.phone = saved.phone || ''; state.coupon = saved.coupon || null; } // keep the contact (and coupon) so far
   } catch (e) { /* ignore */ }
   state.email = state.email || ''; state.phone = state.phone || ''; state.giftNames = state.giftNames || [];
   // book.html?pay=razorpay tries online payment while Razorpay has test keys; ?pay=upi forces the QR. (Live keys: everyone pays online.)
@@ -32,7 +32,7 @@
       sessionStorage.setItem(KEY, JSON.stringify({
         step: state.step, slotId: state.slotId, children: state.children, extraParent: state.extraParent,
         giftOn: state.giftOn, hold: state.hold, holdStale: state.holdStale, result: state.result,
-        email: state.email, phone: state.phone, pay: state.pay, giftNames: state.giftNames
+        email: state.email, phone: state.phone, pay: state.pay, giftNames: state.giftNames, coupon: state.coupon
       }));
     } catch (e) { /* private mode */ }
   }
@@ -52,7 +52,13 @@
   function priceList() {
     var p = state.prices || cfg.PRICES;
     var has = (p.GROUP_DEALS || []).some(function (d) { return REF && d.code === REF.code; });
-    return REF && !has ? REF.prices(p) : p;
+    p = REF && !has ? REF.prices(p) : p;
+    // A coupon code's price joins the deals too (first, so it wins a tie); the lowest price that applies wins.
+    if (state.coupon) {
+      p = JSON.parse(JSON.stringify(p));
+      p.GROUP_DEALS = [{ code: state.coupon.code, minChildren: 1, childPrice: state.coupon.childPrice }].concat(p.GROUP_DEALS || []);
+    }
+    return p;
   }
   function localAmounts() { return P.computeAmounts(priceList(), state.children, state.extraParent, giftQty()); }
   function slotById(id) { return state.slots.filter(function (s) { return s.id === id; })[0]; }
@@ -64,7 +70,8 @@
     if (a.giftQty) rows.push(['Gift from Santa × ' + a.giftQty, P.rupees(a.giftSubtotal)]);
     if (a.bookingFee) rows.push(['Booking & support fee', P.rupees(a.bookingFee)]);
     // Group deal, applied automatically: shown last, just above the total.
-    if (a.discount) rows.push(['Code ' + a.couponCode + ' auto-applied', '−' + P.rupees(a.discount), 'bk-line-deal']);
+    var isCoupon = state.coupon && a.couponCode === state.coupon.code;
+    if (a.discount) rows.push([isCoupon ? 'Coupon ' + a.couponCode : 'Code ' + a.couponCode + ' auto-applied', '−' + P.rupees(a.discount), 'bk-line-deal']);
     dl.innerHTML = '';
     rows.forEach(function (r) {
       var d = document.createElement('div');
@@ -279,7 +286,53 @@
     $('chooseSlotLine').hidden = !s;
     if (s) $('chooseSlotLine').textContent = s.label + ' · ' + s.time + ' · ' + cfg.EVENT_DATE;
     renderPayPanel();
+    renderCoupon();
   }
+
+  /* ---------------- coupon code ---------------- */
+  // "Have a coupon code?" opens the field; Apply checks the code (checkCoupon) and its price joins the deals.
+  // The code goes with the hold, and the backend checks it again when they tap Pay. book.html?coupon=CODE applies it.
+  var couponOpen = false;
+  function couponError(msg) { showError($('couponError'), msg); $('couponInput').setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+  function renderCoupon() {
+    var c = state.coupon, lock = locked();
+    $('couponOpen').hidden = !!c || lock || couponOpen;
+    $('couponOpen').setAttribute('aria-expanded', String(couponOpen));
+    $('couponForm').hidden = !!c || lock || !couponOpen;
+    $('couponOn').hidden = !c;
+    $('couponRemove').hidden = lock;
+    if (!c) return;
+    var a = localAmounts();
+    var used = a.couponCode === c.code;
+    $('couponOn').classList.toggle('is-idle', !used);
+    $('couponOnText').innerHTML = used
+      ? '✓ <strong>' + esc(c.code) + '</strong> applied'
+      : '<strong>' + esc(c.code) + '</strong> not needed: ' + esc(a.couponCode) + ' is lower';
+  }
+  function applyCoupon(code) {
+    code = String(code || '').trim();
+    if (!code) { couponError('Enter your coupon code.'); $('couponInput').focus(); return; }
+    var btn = $('couponApply');
+    btn.disabled = true; btn.textContent = 'Checking…';
+    API.call('checkCoupon', { coupon: code, previousBookingId: live() ? state.hold.bookingId : undefined }).then(function (res) {
+      btn.disabled = false; btn.textContent = 'Apply';
+      if (!res.ok) { couponError(res.error || "We couldn't check this code. Please try again."); T.track('coupon_error', { reason: res.code || 'error' }); return; }
+      state.coupon = res.coupon; couponOpen = false;
+      couponError(''); $('couponInput').value = '';
+      if ($('chooseError').getAttribute('data-coupon')) { showError($('chooseError'), ''); $('chooseError').removeAttribute('data-coupon'); }
+      T.track('coupon_applied', { coupon: res.coupon.code });
+      changed();
+    });
+  }
+  $('couponOpen').addEventListener('click', function () {
+    couponOpen = true; renderCoupon(); $('couponInput').focus(); T.track('coupon_open');
+  });
+  $('couponApply').addEventListener('click', function () { applyCoupon($('couponInput').value); });
+  $('couponInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(this.value); } });
+  $('couponInput').addEventListener('input', function () { if (!$('couponError').hidden) couponError(''); });
+  $('couponRemove').addEventListener('click', function () {
+    state.coupon = null; T.track('coupon_removed'); changed();
+  });
 
   /* Any change to the choices. Once they're paying, the hold (and the QR) follows the change. */
   function changed(slotOnly) {
@@ -395,6 +448,7 @@
     API.call('createHold', {
       slotId: state.slotId, children: state.children, extraParent: state.extraParent, giftQty: giftQty(),
       email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: names, ref: REF ? REF.slug : undefined,
+      coupon: state.coupon ? state.coupon.code : undefined,
       previousBookingId: state.hold ? state.hold.bookingId : undefined
     }).then(function (res) {
       if (seq !== holdSeq) return; // a newer change has been sent since
@@ -404,10 +458,14 @@
         T.track('booking_error', { step: first ? 'hold' : 'update', reason: res.code || 'error' });
         if (res.code === 'BAD_EMAIL' || res.code === 'BAD_PHONE') { var f = $(res.code === 'BAD_EMAIL' ? 'email' : 'phone'); f.setAttribute('aria-invalid', 'true'); f.focus(); }
         if (res.code === 'SOLD_OUT') { var s = slotById(state.slotId); if (s) s.soldOut = true; state.slotId = null; }
+        // The coupon stopped working (used meanwhile): it's taken off, and the price shown goes back.
+        var couponGone = /^COUPON_|^NO_COUPON$/.test(res.code || '');
+        if (couponGone) state.coupon = null;
         if (state.hold) state.holdStale = true;
         persist();
         renderChoose();
-        showError(err, res.error);
+        showError(err, couponGone ? res.error + ' It has been taken off, so your total is now ' + P.rupees(localAmounts().total) + '.' : res.error);
+        if (couponGone) err.setAttribute('data-coupon', '1'); else err.removeAttribute('data-coupon');
         return;
       }
       res.contact = sent; // what the booking was saved with (the confirmation email and gift names)
@@ -866,7 +924,7 @@
   $('bookAnother').addEventListener('click', function () {
     T.track('book_another');
     state.hold = null; state.holdStale = false; state.result = null; state.shot = null; state.slotId = null;
-    state.children = 1; state.extraParent = false; state.giftOn = false; state.giftNames = [];
+    state.children = 1; state.extraParent = false; state.giftOn = false; state.giftNames = []; state.coupon = null;
     $('detailsForm').reset();
     clearShot();
     go('choose');
@@ -879,5 +937,10 @@
   // Reloaded while a payment was being confirmed: confirm it again.
   if (start === 'choose' && state.hold && state.hold.paying) confirmPayment(state.hold.paying);
   if (start === 'choose') loadAvailability();
-  else API.call('availability', { ref: REF ? REF.slug : undefined }).then(function (res) { if (res.ok) state.slots = res.slots; });
+  // A link with ?coupon=CODE fills in the code and applies it.
+  var couponParam = (location.search.match(/[?&]coupon=([^&#]+)/) || [])[1];
+  if (start === 'choose' && couponParam && !state.coupon && !locked()) {
+    couponOpen = true; $('couponInput').value = decodeURIComponent(couponParam).slice(0, 24); renderCoupon(); applyCoupon($('couponInput').value);
+  }
+  if (start !== 'choose') API.call('availability', { ref: REF ? REF.slug : undefined }).then(function (res) { if (res.ok) state.slots = res.slots; });
 })();

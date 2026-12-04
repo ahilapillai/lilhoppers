@@ -101,6 +101,15 @@
 <dl class="bk-lines" id="chooseLines"></dl>
 <div class="bk-total"><span>Total</span><strong id="chooseTotal">₹0</strong></div>
 </div>
+<div class="bk-coupon" id="couponBox">
+<button type="button" class="bk-coupon-open" id="couponOpen" aria-expanded="false" aria-controls="couponForm">Have a coupon code?</button>
+<div class="bk-coupon-form" id="couponForm" hidden>
+<input id="couponInput" type="text" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" enterkeyhint="go">
+<button type="button" class="bk-coupon-apply" id="couponApply">Apply</button>
+</div>
+<p class="bk-coupon-on" id="couponOn" hidden><span id="couponOnText"></span><button type="button" class="bk-link bk-link-inline" id="couponRemove">Remove</button></p>
+<p class="bk-coupon-error" id="couponError" role="alert" hidden></p>
+</div>
 <div class="bk-paybar" id="payBar">
 <p class="bk-error" id="chooseError" role="alert" hidden></p>
 <p class="bk-pay-status" id="payStatus" role="status" aria-live="polite" hidden></p>

@@ -46,6 +46,34 @@
 <div class="ad-slots" id="slots"></div>
 </section>
 
+<section aria-labelledby="couponsTitle">
+<div class="ad-section-head">
+<h2 id="couponsTitle">Coupon codes</h2>
+<p class="ad-totals" id="couponTotals"></p>
+</div>
+<form class="ad-coupon-form" id="couponForm" autocomplete="off">
+<label>How many<input id="cCount" type="number" min="1" max="200" step="1" value="10" inputmode="numeric"></label>
+<label>Price per child (₹)<input id="cPrice" type="number" min="0" max="898" step="1" value="799" inputmode="numeric" required></label>
+<label>Uses per code<input id="cUses" type="number" min="1" max="10000" step="1" value="1" placeholder="No limit" inputmode="numeric"></label>
+<label>For<input id="cNote" maxlength="80" placeholder="e.g. Instagram giveaway"></label>
+<label>Or name one code<input id="cCode" maxlength="24" placeholder="e.g. SCHOOL100" autocapitalize="characters" spellcheck="false"></label>
+<button type="submit" class="ad-btn" id="cGo">Generate codes</button>
+</form>
+<p class="ad-help">Each code gives that price per child; add-ons are charged as usual. Uses per code: 1 = one booking only; leave it empty for no limit. A cheaper kids deal (5+ kids) still wins. To switch a code off, set its Uses allowed to 0 in the Coupons tab of the Sheet.</p>
+<p class="ad-error" id="cError" role="alert" hidden></p>
+<div class="ad-new-codes" id="newCodes" hidden>
+<div class="ad-new-head"><strong id="newCodesHead"></strong><button type="button" class="ad-btn ad-btn-sm ad-btn-light" id="copyCodes">Copy all</button></div>
+<textarea id="newCodesList" readonly rows="4" aria-label="New codes"></textarea>
+</div>
+<details class="ad-coupon-list" id="couponList" hidden>
+<summary id="couponListHead">All codes</summary>
+<div class="ad-table-wrap" tabindex="0" aria-label="Coupon codes"><table class="ad-table">
+<thead><tr><th scope="col">Code</th><th scope="col">Price per child</th><th scope="col">Used</th><th scope="col">For</th><th scope="col">Made</th></tr></thead>
+<tbody id="couponRows"></tbody>
+</table></div>
+</details>
+</section>
+
 <section aria-labelledby="bookTitle">
 <div class="ad-section-head">
 <h2 id="bookTitle">Bookings</h2>
@@ -60,7 +88,7 @@
 <option value="all">All</option>
 </select></label>
 <label>Slot <select id="fSlot"><option value="all">All slots</option></select></label>
-<label class="ad-search">Search <input id="fSearch" type="search" placeholder="Name, email, phone, ID, UTR"></label>
+<label class="ad-search">Search <input id="fSearch" type="search" placeholder="Name, email, phone, ID, UTR, coupon"></label>
 </div>
 </div>
 <p class="ad-count" id="count"></p>

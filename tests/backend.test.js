@@ -1302,3 +1302,31 @@ test('coupons: paid with the code: the confirmation, the alert and the admin lis
   assert.deepEqual([list.coupons[0].paid, list.coupons[0].held], [1, 0]);
   assert.equal(env.call({ action: 'checkCoupon', coupon: code }).code, 'COUPON_USED');
 });
+
+test('coupons: influencer codes, one per name (Priya → PRIYA100), kept with the name; the same list can be run again', () => {
+  const env = load();
+  const res = env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: ['Priya', ' Nidhi Rao ', '', 'mom.of.2'], suffix: '100', childPrice: 799, usesAllowed: '' });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.made, [{ code: 'PRIYA100', note: 'Priya' }, { code: 'NIDHIRAO100', note: 'Nidhi Rao' }, { code: 'MOMOF2100', note: 'mom.of.2' }]);
+  assert.deepEqual(res.skipped, []);
+  assert.deepEqual(env.sheets.Coupons.data.slice(1).map((r) => [...r.slice(0, 4)]), [['PRIYA100', 799, '', 'Priya'], ['NIDHIRAO100', 799, '', 'Nidhi Rao'], ['MOMOF2100', 799, '', 'mom.of.2']]);
+  // run again with one more name: the existing ones are skipped, not doubled
+  const again = env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: ['Priya', 'Kavya'], suffix: '100', childPrice: 799, usesAllowed: '' });
+  assert.deepEqual(again.made, [{ code: 'KAVYA100', note: 'Kavya' }]);
+  assert.deepEqual(again.skipped, ['PRIYA100']);
+  assert.equal(env.sheets.Coupons.data.length, 5);
+  // all skipped: nothing written
+  const none = env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: ['priya'], suffix: '100', childPrice: 799 });
+  assert.deepEqual([none.made.length, none.skipped], [0, ['PRIYA100']]);
+  // an ending of your choice, or none; Bhuvya's link code and the kids deals are taken
+  assert.deepEqual(env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: ['Priya'], suffix: 'xmas', childPrice: 799 }).made, [{ code: 'PRIYAXMAS', note: 'Priya' }]);
+  assert.deepEqual(env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: ['Bhuvya', 'Lilhop2'], suffix: '', childPrice: 799 }).skipped, ['BHUVYA', 'LILHOP2']);
+  assert.equal(env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: ['பிரியா'], suffix: '100', childPrice: 799 }).code, 'BAD_CODE');
+  assert.equal(env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), names: [' '], childPrice: 799 }).code, 'NO_NAMES');
+  // followers use it as many times as they like; each booking is tagged with her code
+  const hold = (i) => env.call({ action: 'createHold', slotId: 'S1', children: 1, coupon: 'priya100', email: 'f' + i + '@example.com', phone: '98450' + String(20000 + i) });
+  for (let i = 0; i < 3; i++) assert.equal(hold(i).amounts.total, 838);
+  const list = env.call({ action: 'adminList', passcode: ADMIN(env) });
+  assert.equal(list.coupons.find((c) => c.code === 'PRIYA100').held, 3);
+  assert.equal(list.coupons.find((c) => c.code === 'PRIYA100').note, 'Priya');
+});

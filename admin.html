@@ -52,14 +52,20 @@
 <p class="ad-totals" id="couponTotals"></p>
 </div>
 <form class="ad-coupon-form" id="couponForm" autocomplete="off">
-<label>How many<input id="cCount" type="number" min="1" max="200" step="1" value="10" inputmode="numeric"></label>
+<div class="ad-cf-top"><div class="ad-seg" role="radiogroup" aria-label="Kind of codes">
+<label><input type="radio" name="cKind" value="names" checked><span>Influencer codes</span></label>
+<label><input type="radio" name="cKind" value="random"><span>One-time codes</span></label>
+</div></div>
+<label class="ad-cf-wide" data-kind="names">Influencer names, one per line<textarea id="cNames" rows="3" placeholder="Priya&#10;Nidhi"></textarea></label>
+<label data-kind="names">Code ends with<input id="cSuffix" maxlength="6" value="100" autocapitalize="characters" spellcheck="false"></label>
+<label data-kind="random" hidden>How many<input id="cCount" type="number" min="1" max="200" step="1" value="10" inputmode="numeric"></label>
+<label data-kind="random" hidden>For<input id="cNote" maxlength="80" placeholder="e.g. Instagram giveaway"></label>
 <label>Price per child (₹)<input id="cPrice" type="number" min="0" max="898" step="1" value="799" inputmode="numeric" required></label>
-<label>Uses per code<input id="cUses" type="number" min="1" max="10000" step="1" value="1" placeholder="No limit" inputmode="numeric"></label>
-<label>For<input id="cNote" maxlength="80" placeholder="e.g. Instagram giveaway"></label>
-<label>Or name one code<input id="cCode" maxlength="24" placeholder="e.g. SCHOOL100" autocapitalize="characters" spellcheck="false"></label>
-<button type="submit" class="ad-btn" id="cGo">Generate codes</button>
+<label>Uses per code<input id="cUses" type="number" min="1" max="10000" step="1" value="" placeholder="No limit" inputmode="numeric"></label>
+<p class="ad-cf-preview" id="cPreview" data-kind="names" aria-live="polite"></p>
+<button type="submit" class="ad-btn" id="cGo">Make codes</button>
 </form>
-<p class="ad-help">Each code gives that price per child; add-ons are charged as usual. Uses per code: 1 = one booking only; leave it empty for no limit. A cheaper kids deal (5+ kids) still wins. To switch a code off, set its Uses allowed to 0 in the Coupons tab of the Sheet.</p>
+<p class="ad-help"><strong>Influencer codes:</strong> one code per name, made from the name (Priya → PRIYA100), for all her followers to use. <strong>One-time codes:</strong> random codes, each good for one booking (giveaways). Every code gives its price per child; add-ons are charged as usual, and a cheaper kids deal (5+ kids) still wins. To switch a code off, set its Uses allowed to 0 in the Coupons tab of the Sheet.</p>
 <p class="ad-error" id="cError" role="alert" hidden></p>
 <div class="ad-new-codes" id="newCodes" hidden>
 <div class="ad-new-head"><strong id="newCodesHead"></strong><button type="button" class="ad-btn ad-btn-sm ad-btn-light" id="copyCodes">Copy all</button></div>
@@ -68,7 +74,7 @@
 <details class="ad-coupon-list" id="couponList" hidden>
 <summary id="couponListHead">All codes</summary>
 <div class="ad-table-wrap" tabindex="0" aria-label="Coupon codes"><table class="ad-table">
-<thead><tr><th scope="col">Code</th><th scope="col">Price per child</th><th scope="col">Used</th><th scope="col">For</th><th scope="col">Made</th></tr></thead>
+<thead><tr><th scope="col">Code</th><th scope="col">For</th><th scope="col">Paid bookings</th><th scope="col">Kids</th><th scope="col">Amount</th><th scope="col">Price per child</th><th scope="col">Uses allowed</th></tr></thead>
 <tbody id="couponRows"></tbody>
 </table></div>
 </details>

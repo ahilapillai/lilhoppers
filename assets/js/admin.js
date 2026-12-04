@@ -127,42 +127,88 @@
   /* ---------------- coupon codes ---------------- */
   function renderCoupons() {
     var list = data.coupons || [];
-    // Paid coupon bookings: how many, kids and money.
-    var paid = data.bookings.filter(function (b) { return b.coupon && b.status === 'Verified'; });
-    var kids = paid.reduce(function (n, b) { return n + (Number(b.children) || 0); }, 0);
-    var money = paid.reduce(function (n, b) { return n + (Number(b.verifiedAmount || b.expectedTotal) || 0); }, 0);
+    // Paid bookings by code: how many, kids and money (all codes, and each one).
+    var key = function (c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var by = {}, all = { n: 0, kids: 0, money: 0 };
+    data.bookings.forEach(function (b) {
+      if (!b.coupon || b.status !== 'Verified') return;
+      var x = by[key(b.coupon)] || (by[key(b.coupon)] = { n: 0, kids: 0, money: 0 });
+      var k = Number(b.children) || 0, m = Number(b.verifiedAmount || b.expectedTotal) || 0;
+      x.n++; x.kids += k; x.money += m; all.n++; all.kids += k; all.money += m;
+    });
     $('couponTotals').innerHTML = list.length
-      ? 'Used: <strong>' + paid.length + '</strong> ' + (paid.length === 1 ? 'booking' : 'bookings') + ', ' + kids + (kids === 1 ? ' kid' : ' kids') + ', ' + P.rupees(money)
+      ? 'Used: <strong>' + all.n + '</strong> ' + (all.n === 1 ? 'booking' : 'bookings') + ', ' + all.kids + (all.kids === 1 ? ' kid' : ' kids') + ', ' + P.rupees(all.money)
       : '';
     $('couponList').hidden = !list.length;
     var usedUp = list.filter(function (c) { return c.usesAllowed !== null && c.paid + c.held >= c.usesAllowed; }).length;
     $('couponListHead').textContent = 'All codes (' + list.length + (usedUp ? ', ' + usedUp + ' used up' : '') + ')';
-    $('couponRows').innerHTML = list.slice().reverse().map(function (c) {
-      var limit = c.usesAllowed === null ? 'no limit' : c.usesAllowed === 0 ? 'switched off' : String(c.usesAllowed);
+    // Most bookings first (the influencers bringing the most), then the newest.
+    var rows = list.map(function (c, i) { return { c: c, s: by[key(c.code)] || { n: 0, kids: 0, money: 0 }, i: i }; });
+    rows.sort(function (a, b) { return b.s.n - a.s.n || b.s.money - a.s.money || b.i - a.i; });
+    $('couponRows').innerHTML = rows.map(function (r) {
+      var c = r.c, s = r.s;
+      var limit = c.usesAllowed === null ? 'No limit' : c.usesAllowed === 0 ? 'Switched off' : String(c.usesAllowed);
       var full = c.usesAllowed !== null && c.paid + c.held >= c.usesAllowed;
       return '<tr' + (full ? ' class="ad-used-up"' : '') + '><td><span class="ad-id">' + esc(c.code) + '</span></td>' +
+        '<td>' + (esc(c.note) || '<small>—</small>') + '</td>' +
+        '<td><strong>' + s.n + '</strong>' + (c.held ? '<small>+ ' + c.held + ' paying now</small>' : '') + '</td>' +
+        '<td>' + s.kids + '</td><td>' + P.rupees(s.money) + '</td>' +
         '<td>' + (isFinite(c.childPrice) && c.childPrice !== null ? P.rupees(c.childPrice) : '—') + '</td>' +
-        '<td>' + c.paid + ' of ' + limit + (c.held ? '<small>+ ' + c.held + ' on hold</small>' : '') + '</td>' +
-        '<td>' + (esc(c.note) || '<small>—</small>') + '</td><td><small>' + esc(when(c.createdAt)) + '</small></td></tr>';
+        '<td>' + limit + (full ? '<small>used up</small>' : '') + '</td></tr>';
     }).join('');
   }
+
+  /* Making codes: influencer codes (one per name: Priya → PRIYA100) or random one-time codes. */
+  function codeKind() { return document.querySelector('input[name=cKind]:checked').value; }
+  function nameCode(n, sfx) { return String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + sfx; }
+  function typedNames() { return $('cNames').value.split('\n').map(function (n) { return n.trim(); }).filter(Boolean); }
+  function renderCodePreview() {
+    var kind = codeKind();
+    document.querySelectorAll('#couponForm [data-kind]').forEach(function (el) { el.hidden = el.getAttribute('data-kind') !== kind; });
+    var sfx = $('cSuffix').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var names = typedNames();
+    $('cPreview').innerHTML = !names.length ? 'Type a name to see the code.' : 'Codes: ' + names.map(function (n) {
+      var base = nameCode(n, '');
+      return base ? '<strong>' + esc(base + sfx) + '</strong>' : '<span class="ad-cf-bad">' + esc(n) + ' (needs English letters)</span>';
+    }).join(', ');
+  }
+  document.querySelectorAll('input[name=cKind]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      $('cUses').value = codeKind() === 'names' ? '' : '1'; // influencer codes: no limit; giveaway codes: one booking each
+      show($('cError'), '');
+      renderCodePreview();
+    });
+  });
+  $('cNames').addEventListener('input', renderCodePreview);
+  $('cSuffix').addEventListener('input', renderCodePreview);
+  renderCodePreview();
+
   $('couponForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var btn = $('cGo'), code = $('cCode').value.trim();
-    var body = { passcode: pass(), count: Number($('cCount').value), childPrice: Number($('cPrice').value), usesAllowed: $('cUses').value === '' ? '' : Number($('cUses').value), note: $('cNote').value.trim() };
-    if (code) body.code = code;
+    var btn = $('cGo'), kind = codeKind();
+    var body = { passcode: pass(), childPrice: Number($('cPrice').value), usesAllowed: $('cUses').value === '' ? '' : Number($('cUses').value) };
+    if (kind === 'names') { body.names = typedNames(); body.suffix = $('cSuffix').value; }
+    else { body.count = Number($('cCount').value); body.note = $('cNote').value.trim(); }
     btn.disabled = true; show($('cError'), '');
     API.call('adminGenerateCoupons', body).then(function (res) {
       btn.disabled = false;
       if (!res.ok) { show($('cError'), res.error); return; }
-      var n = res.codes.length;
-      $('newCodesHead').textContent = n + (n === 1 ? ' new code' : ' new codes') + ' · ' + P.rupees(res.childPrice) + ' per child · ' +
-        (res.usesAllowed === null ? 'no limit' : res.usesAllowed === 1 ? 'one booking each' : res.usesAllowed + ' bookings each') + (res.note ? ' · ' + res.note : '');
-      $('newCodesList').value = res.codes.join('\n');
-      $('newCodesList').rows = Math.min(10, Math.max(2, n));
-      $('newCodes').hidden = false;
-      $('cCode').value = '';
-      toast(n === 1 ? 'Code ' + res.codes[0] + ' made' : n + ' codes made');
+      var made = res.made || res.codes.map(function (c) { return { code: c, note: res.note }; });
+      var n = made.length;
+      var limitText = res.usesAllowed === null ? 'no limit' : res.usesAllowed === 1 ? 'one booking each' : res.usesAllowed + ' bookings each';
+      var skippedText = res.skipped && res.skipped.length ? ' · already made: ' + res.skipped.join(', ') : '';
+      $('newCodesHead').textContent = (n ? n + (kind === 'names' ? (n === 1 ? ' influencer code' : ' influencer codes') : (n === 1 ? ' new code' : ' new codes')) +
+        ' · ' + P.rupees(res.childPrice) + ' per child · ' + limitText : 'No new codes') + (kind === 'names' ? skippedText : res.note ? ' · ' + res.note : '');
+      // Influencer codes: name, code and a link that applies it (for her bio or story).
+      $('newCodesList').value = made.map(function (m) {
+        return kind === 'names' ? m.note + ': ' + m.code + ' · ' + location.host + '/book.html?coupon=' + m.code : m.code;
+      }).join('\n');
+      $('newCodesList').rows = Math.min(14, Math.max(2, kind === 'names' ? n * 2 : n)); // influencer lines wrap on phones
+      $('newCodes').hidden = !n && !skippedText;
+      $('copyCodes').hidden = !n;
+      if (kind === 'names' && n) $('cNames').value = '';
+      renderCodePreview();
+      toast(!n ? 'Those codes are already made' : n === 1 ? 'Code ' + made[0].code + ' made' : n + ' codes made');
       load(true);
     });
   });

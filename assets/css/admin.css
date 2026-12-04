@@ -106,7 +106,6 @@ section+section{margin-top:36px}
 /* ---------- Coupon codes ---------- */
 .ad-coupon-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;background:#fff;border:1px solid #E6DEF3;border-radius:16px;padding:16px 18px;margin-bottom:10px}
 .ad-coupon-form label{display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:13px;flex:1 1 130px}
-.ad-coupon-form label:nth-child(4),.ad-coupon-form label:nth-child(5){flex:2 1 180px}
 .ad-coupon-form input{width:100%;min-height:42px;padding:8px 10px;border:1.5px solid #D9CFEA;border-radius:10px;background:#fff;font-weight:600}
 .ad-coupon-form #cCode{text-transform:uppercase;letter-spacing:.04em}
 .ad-coupon-form #cCode::placeholder{text-transform:none;letter-spacing:0}
@@ -114,10 +113,27 @@ section+section{margin-top:36px}
 .ad-coupon-form+.ad-help{margin-bottom:12px}
 .ad-new-codes{background:#FFFBEA;border:1px solid #F2D96B;border-radius:14px;padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
 .ad-new-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.ad-new-codes textarea{width:100%;padding:10px 12px;border:1.5px solid #E8D98F;border-radius:10px;background:#fff;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.06em;resize:vertical}
+.ad-new-codes textarea{field-sizing:content;max-height:420px;width:100%;padding:10px 12px;border:1.5px solid #E8D98F;border-radius:10px;background:#fff;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.06em;resize:vertical}
 .ad-coupon-list summary{cursor:pointer;font-weight:800;padding:6px 0;color:#4E2F92}
 .ad-coupon-list .ad-table-wrap{margin-top:8px}
 .ad-coupon-list td small{display:block}
 .ad-used-up td{color:#8C8499}
 .ad-c-coupon{background:#E3F4EA;color:#1D6B40;margin-top:4px}
 .ad-coupon-list .ad-table{min-width:560px}
+
+/* Influencer / one-time switch and the code preview */
+.ad-coupon-form [hidden]{display:none!important}
+.ad-cf-top{flex:1 1 100%}
+.ad-seg{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:#F1ECFA}
+.ad-seg label{flex:0 0 auto!important;display:block!important;cursor:pointer}
+.ad-seg input{position:absolute;opacity:0;pointer-events:none}
+.ad-seg span{display:block;padding:8px 14px;border-radius:999px;font-weight:800;font-size:14px;color:#4E2F92}
+.ad-seg input:checked+span{background:#4E2F92;color:#fff}
+.ad-seg input:focus-visible+span{outline:3px solid #FCD419;outline-offset:1px}
+.ad-coupon-form .ad-cf-wide{flex:3 1 260px!important}
+.ad-coupon-form textarea{width:100%;min-height:76px;padding:8px 10px;border:1.5px solid #D9CFEA;border-radius:10px;background:#fff;font:inherit;font-weight:600;resize:vertical}
+.ad-coupon-form #cSuffix{text-transform:uppercase;letter-spacing:.04em}
+.ad-cf-preview{flex:1 1 100%;margin:0;font-size:14px;color:#5B4F70}
+.ad-cf-preview strong{color:#2A1D45;letter-spacing:.03em}
+.ad-cf-bad{color:#B3261E;font-weight:700}
+.ad-coupon-list td strong{font-size:16px}

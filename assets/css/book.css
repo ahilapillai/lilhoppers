@@ -33,12 +33,14 @@
 .bk-card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:24px;margin:0;min-width:0}
 fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-group{display:flex;flex-direction:column;gap:14px;min-width:0;margin:0;padding:0;border:0}
-/* Children: heading and stepper on one row; "1 kid + 1 parent" and the deal under the heading; then the coupon link */
-.bk-group-kids{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:4px;align-items:center}
-.bk-group-kids .bk-legend{grid-column:1;grid-row:1;width:auto;margin:0}
-.bk-group-kids .bk-stepper{grid-column:2;grid-row:1}
-.bk-kids-info{grid-column:1/-1;display:flex;flex-direction:column;gap:2px}
-.bk-group-kids .bk-coupon{grid-column:1/-1;margin-top:18px}
+/* Children: "How many children?" with "1 kid + 1 parent" right under it, the stepper beside both;
+   then the deal line, then the coupon link with some space */
+.bk-group-kids{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:0;align-items:center}
+.bk-group-kids .bk-legend{grid-column:1;grid-row:1;align-self:end;width:auto;margin:0}
+.bk-group-kids #kidsNote{grid-column:1;grid-row:2;align-self:start;margin-top:2px}
+.bk-group-kids .bk-stepper{grid-column:2;grid-row:1/span 2;align-self:center}
+.bk-group-kids .bk-deal{grid-column:1/-1;grid-row:3;margin-top:10px}
+.bk-group-kids .bk-coupon{grid-column:1/-1;grid-row:4;margin-top:18px}
 .bk-deal{margin:0;font-size:14px;line-height:1.4;color:#D2C8E6}
 .bk-deal.is-on{color:#B9F2CC}
 .bk-deal strong{color:#FCD419;letter-spacing:.04em}

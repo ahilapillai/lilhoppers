@@ -676,8 +676,9 @@ with sync_playwright() as p:
         lg = dp.locator('.bk-group-kids .bk-legend').bounding_box(); st = dp.locator('.bk-group-kids .bk-stepper').bounding_box()
         nt = dp.locator('#kidsNote').bounding_box(); dl = dp.locator('#kidsDeal').bounding_box(); ln = dp.locator('#couponOpen').bounding_box()
         ao = dp.locator('.bk-group-sep .bk-legend >> nth=0').bounding_box()
-        check(abs((lg['y'] + lg['height'] / 2) - (st['y'] + st['height'] / 2)) < 6 and abs(nt['x'] - lg['x']) < 2 and abs(dl['x'] - lg['x']) < 2,
-              'kids (%dpx): heading and stepper on one row; "1 kid + 1 parent" and the deal line under the heading, on the left' % vp['width'])
+        under = nt['y'] - (lg['y'] + lg['height'])
+        check(0 <= under <= 6 and lg['y'] < st['y'] + st['height'] / 2 < nt['y'] + nt['height'] and abs(nt['x'] - lg['x']) < 2 and abs(dl['x'] - lg['x']) < 2,
+              'kids (%dpx): "1 kid + 1 parent" right under the heading (%dpx), the stepper beside both, the deal line below on the left' % (vp['width'], under))
         gap = ln['y'] - (dl['y'] + dl['height'])
         check(abs(ln['x'] - lg['x']) < 2 and 14 <= gap <= 30 and ln['y'] + ln['height'] < ao['y'], 'kids (%dpx): "Have a coupon code?" under the deal line with some space (%dpx), above Add-ons' % (vp['width'], gap))
         if vp['width'] > 1000:

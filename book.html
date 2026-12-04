@@ -53,14 +53,23 @@
 <div class="bk-card bk-card-groups">
 <fieldset class="bk-group bk-group-kids">
 <legend class="bk-legend">How many children?</legend>
-<div class="bk-row">
 <div class="bk-stepper">
 <button type="button" id="kidsMinus" aria-label="One less child"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
 <output id="kidsCount" aria-live="polite">1</output>
 <button type="button" id="kidsPlus" aria-label="One more child"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
 </div>
+<div class="bk-kids-info">
 <p class="bk-muted" id="kidsNote">1 child + 1 parent</p>
 <p class="bk-deal" id="kidsDeal" hidden></p>
+</div>
+<div class="bk-coupon" id="couponBox">
+<button type="button" class="bk-coupon-open" id="couponOpen" aria-expanded="false" aria-controls="couponForm">Have a coupon code?</button>
+<div class="bk-coupon-form" id="couponForm" hidden>
+<input id="couponInput" type="text" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" enterkeyhint="go">
+<button type="button" class="bk-coupon-apply" id="couponApply">Apply</button>
+</div>
+<p class="bk-coupon-on" id="couponOn" hidden><span id="couponOnText"></span><button type="button" class="bk-link bk-link-inline" id="couponRemove">Remove</button></p>
+<p class="bk-coupon-error" id="couponError" role="alert" hidden></p>
 </div>
 </fieldset>
 
@@ -98,15 +107,6 @@
 <p class="bk-muted bk-slotline" id="chooseSlotLine" hidden></p>
 <dl class="bk-lines" id="chooseLines"></dl>
 <div class="bk-total"><span>Total</span><strong id="chooseTotal">₹0</strong></div>
-</div>
-<div class="bk-coupon" id="couponBox">
-<button type="button" class="bk-coupon-open" id="couponOpen" aria-expanded="false" aria-controls="couponForm">Have a coupon code?</button>
-<div class="bk-coupon-form" id="couponForm" hidden>
-<input id="couponInput" type="text" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" enterkeyhint="go">
-<button type="button" class="bk-coupon-apply" id="couponApply">Apply</button>
-</div>
-<p class="bk-coupon-on" id="couponOn" hidden><span id="couponOnText"></span><button type="button" class="bk-link bk-link-inline" id="couponRemove">Remove</button></p>
-<p class="bk-coupon-error" id="couponError" role="alert" hidden></p>
 </div>
 <div class="bk-paybar" id="payBar">
 <p class="bk-error" id="chooseError" role="alert" hidden></p>

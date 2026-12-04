@@ -174,26 +174,41 @@
       out.coupons = db.coupons.map(function (c) { var x = cu[couponKey(c.code)] || { paid: 0, held: 0 }; return Object.assign({}, c, { paid: x.paid, held: x.held }); });
     } else if (p.action === 'adminGenerateCoupons') {
       // Same rules as apiAdminGenerateCoupons() in Code.gs.
-      var custom = String(p.code || '').trim().toUpperCase().replace(/\s+/g, '');
-      var cnt = custom ? 1 : Number(p.count), price = Number(p.childPrice);
+      var nameCode = function (n, sfx) { return String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + sfx; };
+      var names = Array.isArray(p.names) ? p.names.map(function (n) { return String(n || '').trim().slice(0, 60); }).filter(Boolean) : null;
+      var sfx = String(p.suffix === undefined || p.suffix === null ? '100' : p.suffix).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (names) {
+        if (!names.length) return { ok: false, code: 'NO_NAMES', error: 'Type at least one name.' };
+        if (names.length > 50) return { ok: false, code: 'BAD_COUNT', error: 'Up to 50 names at a time.' };
+        var badName = names.filter(function (n) { return !nameCode(n, '') || !/^[A-Z0-9]{3,24}$/.test(nameCode(n, sfx)); })[0];
+        if (badName) return { ok: false, code: 'BAD_CODE', error: 'Can\'t make a code from "' + badName + '": use English letters or numbers (3 to 24 in all).' };
+      }
+      var custom = names ? '' : String(p.code || '').trim().toUpperCase().replace(/\s+/g, '');
+      var cnt = names ? names.length : custom ? 1 : Number(p.count), price = Number(p.childPrice);
       var uses = p.usesAllowed === '' || p.usesAllowed === null || p.usesAllowed === undefined ? null : Number(p.usesAllowed);
       if (custom && !/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(custom)) return { ok: false, code: 'BAD_CODE', error: 'A code is 3 to 24 letters or numbers (a dash is fine).' };
-      if (!(cnt >= 1 && cnt <= 200 && Math.floor(cnt) === cnt)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
+      if (!names && !(cnt >= 1 && cnt <= 200 && Math.floor(cnt) === cnt)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
       if (!(price >= 0 && price < cfg.PRICES.CHILD_TICKET && Math.floor(price) === price)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + P.rupees(cfg.PRICES.CHILD_TICKET) + '.' };
       if (uses !== null && !(uses >= 1 && uses <= 10000 && Math.floor(uses) === uses)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
       var taken = {};
       db.coupons.concat(cfg.PRICES.GROUP_DEALS || []).forEach(function (c) { taken[couponKey(c.code)] = true; });
       Object.keys(cfg.PARTNERS || {}).forEach(function (k) { taken[couponKey(cfg.PARTNERS[k].code)] = true; });
       if (custom && taken[couponKey(custom)]) return { ok: false, code: 'CODE_TAKEN', error: custom + ' already exists.' };
-      var prefix = String(p.prefix || 'XMAS').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'XMAS', codes = custom ? [custom] : [];
-      var CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-      while (codes.length < cnt) {
-        var nc = prefix + '-'; for (var q = 0; q < 5; q++) nc += CH.charAt(Math.floor(Math.random() * CH.length));
-        if (!taken[couponKey(nc)]) { taken[couponKey(nc)] = true; codes.push(nc); }
+      var note = String(p.note || '').trim().slice(0, 80), made = [], skipped = [];
+      if (names) {
+        names.forEach(function (n) { var c = nameCode(n, sfx); if (taken[couponKey(c)]) { skipped.push(c); return; } taken[couponKey(c)] = true; made.push({ code: c, note: n }); });
+      } else if (custom) {
+        made.push({ code: custom, note: note });
+      } else {
+        var prefix = String(p.prefix || 'XMAS').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'XMAS';
+        var CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        while (made.length < cnt) {
+          var nc = prefix + '-'; for (var q = 0; q < 5; q++) nc += CH.charAt(Math.floor(Math.random() * CH.length));
+          if (!taken[couponKey(nc)]) { taken[couponKey(nc)] = true; made.push({ code: nc, note: note }); }
+        }
       }
-      var note = String(p.note || '').trim().slice(0, 80);
-      codes.forEach(function (c) { db.coupons.push({ code: c, childPrice: price, usesAllowed: uses, note: note, createdAt: new Date(now).toISOString() }); });
-      out = { ok: true, codes: codes, childPrice: price, usesAllowed: uses, note: note };
+      made.forEach(function (m) { db.coupons.push({ code: m.code, childPrice: price, usesAllowed: uses, note: m.note, createdAt: new Date(now).toISOString() }); });
+      out = { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, note: note };
     } else if (p.action === 'adminVerify') {
       var v = find(db, p.bookingId);
       if (!v || v.status !== 'Pending Verification') return { ok: false, code: 'BAD_STATE', error: 'Only bookings that are Pending Verification can be verified.' };

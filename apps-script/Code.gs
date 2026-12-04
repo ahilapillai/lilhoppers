@@ -743,20 +743,33 @@ function apiAdminList() {
   };
 }
 
+/** An influencer's code from their name and an ending: "Priya" + "100" → PRIYA100. */
+function nameCode_(name, suffix) { return String(name || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + suffix; }
+
 /**
  * "Generate codes" on the admin page: adds codes to the Coupons tab (made the first time).
- * count codes like XMAS-7KQ2A, or one code with the name given (p.code). childPrice: the price per child with the code.
- * usesAllowed: 1 = one-time; blank/null = no limit. note: who they're for.
+ *  - names: influencer codes, one per name, made from the name (Priya → PRIYA100 with suffix '100'); the name is the
+ *    note. A name whose code is already there is skipped (listed in `skipped`), so the same list can be run again.
+ *  - otherwise count random one-time codes like XMAS-7KQ2A, or one code with the name given (p.code).
+ * childPrice: the price per child with the code. usesAllowed: 1 = one booking only; blank/null = no limit.
  */
 function apiAdminGenerateCoupons(p) {
-  var custom = String(p.code || '').trim().toUpperCase().replace(/\s+/g, '');
-  var count = custom ? 1 : toInt(p.count);
+  var names = Array.isArray(p.names) ? p.names.map(function (n) { return String(n || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60); }).filter(Boolean) : null;
+  var suffix = String(p.suffix === undefined || p.suffix === null ? '100' : p.suffix).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (names) {
+    if (!names.length) return { ok: false, code: 'NO_NAMES', error: 'Type at least one name.' };
+    if (names.length > 50) return { ok: false, code: 'BAD_COUNT', error: 'Up to 50 names at a time.' };
+    var badName = names.filter(function (n) { return !nameCode_(n, '') || !/^[A-Z0-9]{3,24}$/.test(nameCode_(n, suffix)); })[0];
+    if (badName) return { ok: false, code: 'BAD_CODE', error: 'Can\'t make a code from "' + badName + '": use English letters or numbers (3 to 24 in all).' };
+  }
+  var custom = names ? '' : String(p.code || '').trim().toUpperCase().replace(/\s+/g, '');
+  var count = names ? names.length : custom ? 1 : toInt(p.count);
   var price = toInt(p.childPrice);
   var uses = p.usesAllowed === '' || p.usesAllowed === null || p.usesAllowed === undefined ? null : toInt(p.usesAllowed);
   var prefix = String(p.prefix || 'XMAS').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'XMAS';
   var note = String(p.note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
   if (custom && !/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(custom)) return { ok: false, code: 'BAD_CODE', error: 'A code is 3 to 24 letters or numbers (a dash is fine).' };
-  if (!(count >= 1 && count <= 200)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
+  if (!names && !(count >= 1 && count <= 200)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
   if (!(price >= 0 && price < CONFIG.PRICES.CHILD_TICKET)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + rupees(CONFIG.PRICES.CHILD_TICKET) + '.' };
   if (uses !== null && !(uses >= 1 && uses <= 10000)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
   return withLock(function () {
@@ -766,12 +779,24 @@ function apiAdminGenerateCoupons(p) {
     (CONFIG.PRICES.GROUP_DEALS || []).forEach(function (d) { taken[couponKey_(d.code)] = true; });
     Object.keys(CONFIG.PARTNERS || {}).forEach(function (k) { taken[couponKey_(CONFIG.PARTNERS[k].code)] = true; });
     if (custom && taken[couponKey_(custom)]) return { ok: false, code: 'CODE_TAKEN', error: custom + ' already exists.' };
-    var codes = custom ? [custom] : newCouponCodes_(count, prefix, taken);
-    var at = new Date();
-    var start = sh.getLastRow() + 1;
-    sh.getRange(start, 1, codes.length, 1).setNumberFormat('@'); // codes stay text
-    sh.getRange(start, 1, codes.length, COUPON_HEADERS.length).setValues(codes.map(function (c) { return [c, price, uses === null ? '' : uses, note, at]; }));
-    return { ok: true, codes: codes, childPrice: price, usesAllowed: uses, note: note };
+    var made = [], skipped = [];
+    if (names) {
+      names.forEach(function (n) {
+        var c = nameCode_(n, suffix);
+        if (taken[couponKey_(c)]) { skipped.push(c); return; }
+        taken[couponKey_(c)] = true;
+        made.push({ code: c, note: n });
+      });
+    } else {
+      (custom ? [custom] : newCouponCodes_(count, prefix, taken)).forEach(function (c) { made.push({ code: c, note: note }); });
+    }
+    if (made.length) {
+      var at = new Date();
+      var start = sh.getLastRow() + 1;
+      sh.getRange(start, 1, made.length, 1).setNumberFormat('@'); // codes stay text
+      sh.getRange(start, 1, made.length, COUPON_HEADERS.length).setValues(made.map(function (m) { return [m.code, price, uses === null ? '' : uses, m.note, at]; }));
+    }
+    return { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, note: note };
   });
 }
 

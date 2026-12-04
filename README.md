@@ -104,8 +104,11 @@ price: the main site is always ₹899, even for someone who opened her link befo
 Parents tap "Have a coupon code?" under the total on the booking page, type a code and tap Apply. A link like
 `lilhoppers.co/book.html?coupon=XMAS-7KQ2A` fills it in and applies it.
 
-- Codes are made on the admin page (Coupon codes → Generate codes): how many, the price per child (₹799 = ₹100 off),
-  uses per code (1 = one booking only, empty = no limit), who they're for, or one code with your own name (e.g. SCHOOL100).
+- Codes are made on the admin page (Coupon codes → Make codes), at a price per child (₹799 = ₹100 off):
+  - **Influencer codes:** type the names, one per line. Each gets a code made from the name (Priya → PRIYA100) that all
+    her followers can use (no limit), plus a link that applies it. Names that already have a code are skipped.
+  - **One-time codes:** random codes like XMAS-7KQ2A, each good for one booking (giveaways).
+- The codes list shows each code's paid bookings, kids and amount, most bookings first.
 - They're kept in the **Coupons** tab of the Sheet (made the first time): Code, Price per child, Uses allowed, Note,
   Created At. You can also type codes in there by hand. To switch a code off, set Uses allowed to 0 or delete the row.
 - The add-ons (extra parent, Santa gift) and the booking fee are charged as usual.

@@ -56,7 +56,7 @@
     // A coupon code's price joins the deals too (first, so it wins a tie); the lowest price that applies wins.
     if (state.coupon) {
       p = JSON.parse(JSON.stringify(p));
-      p.GROUP_DEALS = [{ code: state.coupon.code, minChildren: 1, childPrice: state.coupon.childPrice }].concat(p.GROUP_DEALS || []);
+      p.GROUP_DEALS = [{ code: state.coupon.code, minChildren: state.coupon.minKids || 1, childPrice: state.coupon.childPrice }].concat(p.GROUP_DEALS || []);
     }
     return p;
   }
@@ -305,9 +305,12 @@
     var a = localAmounts();
     var used = a.couponCode === c.code;
     $('couponOn').classList.toggle('is-idle', !used);
+    var min = c.minKids || 1;
     $('couponOnText').innerHTML = used
       ? '✓ <strong>' + esc(c.code) + '</strong> applied'
-      : '<strong>' + esc(c.code) + '</strong> not needed: ' + esc(a.couponCode) + ' is lower';
+      : state.children < min // e.g. MOMHOP: ₹699 each from 7 kids
+        ? '<strong>' + esc(c.code) + '</strong>: ' + P.rupees(c.childPrice) + ' each when you book ' + min + '+ kids'
+        : '<strong>' + esc(c.code) + '</strong> not needed: ' + esc(a.couponCode) + ' is lower';
   }
   function applyCoupon(code) {
     code = String(code || '').trim();

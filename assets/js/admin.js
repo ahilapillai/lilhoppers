@@ -153,7 +153,7 @@
         '<td>' + (esc(c.note) || '<small>—</small>') + '</td>' +
         '<td><strong>' + s.n + '</strong>' + (c.held ? '<small>+ ' + c.held + ' paying now</small>' : '') + '</td>' +
         '<td>' + s.kids + '</td><td>' + P.rupees(s.money) + '</td>' +
-        '<td>' + (isFinite(c.childPrice) && c.childPrice !== null ? P.rupees(c.childPrice) : '—') + '</td>' +
+        '<td>' + (isFinite(c.childPrice) && c.childPrice !== null ? P.rupees(c.childPrice) : '—') + (c.minKids > 1 ? '<small>from ' + c.minKids + ' kids</small>' : '') + '</td>' +
         '<td>' + limit + (full ? '<small>used up</small>' : '') + '</td></tr>';
     }).join('');
   }
@@ -186,7 +186,7 @@
   $('couponForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var btn = $('cGo'), kind = codeKind();
-    var body = { passcode: pass(), childPrice: Number($('cPrice').value), usesAllowed: $('cUses').value === '' ? '' : Number($('cUses').value) };
+    var body = { passcode: pass(), childPrice: Number($('cPrice').value), usesAllowed: $('cUses').value === '' ? '' : Number($('cUses').value), minKids: $('cMin').value === '' ? 1 : Number($('cMin').value) };
     if (kind === 'names') { body.names = typedNames(); body.suffix = $('cSuffix').value; }
     else { body.count = Number($('cCount').value); body.note = $('cNote').value.trim(); }
     btn.disabled = true; show($('cError'), '');
@@ -195,7 +195,7 @@
       if (!res.ok) { show($('cError'), res.error); return; }
       var made = res.made || res.codes.map(function (c) { return { code: c, note: res.note }; });
       var n = made.length;
-      var limitText = res.usesAllowed === null ? 'no limit' : res.usesAllowed === 1 ? 'one booking each' : res.usesAllowed + ' bookings each';
+      var limitText = (res.minKids > 1 ? 'from ' + res.minKids + ' kids · ' : '') + (res.usesAllowed === null ? 'no limit' : res.usesAllowed === 1 ? 'one booking each' : res.usesAllowed + ' bookings each');
       var skippedText = res.skipped && res.skipped.length ? ' · already made: ' + res.skipped.join(', ') : '';
       $('newCodesHead').textContent = (n ? n + (kind === 'names' ? (n === 1 ? ' influencer code' : ' influencer codes') : (n === 1 ? ' new code' : ' new codes')) +
         ' · ' + P.rupees(res.childPrice) + ' per child · ' + limitText : 'No new codes') + (kind === 'names' ? skippedText : res.note ? ' · ' + res.note : '');

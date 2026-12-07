@@ -86,7 +86,7 @@ function partner_(ref) {
 function dealsFor_(partner, coupon) {
   var deals = (CONFIG.PRICES.GROUP_DEALS || []).slice();
   if (partner) deals.unshift({ code: partner.code, minChildren: 1, childPrice: partner.childPrice });
-  if (coupon) deals.unshift({ code: coupon.code, minChildren: 1, childPrice: coupon.childPrice });
+  if (coupon) deals.unshift({ code: coupon.code, minChildren: coupon.minKids || 1, childPrice: coupon.childPrice });
   return deals;
 }
 
@@ -160,8 +160,9 @@ function storedAmounts_(b) {
 // A code gives its price per child (the add-ons are charged as usual). Uses allowed: 1 = one-time code, a bigger number
 // to share one code, blank = no limit, 0 = switched off. A use counts while its booking is paid, being checked or held
 // (an unpaid hold frees the code again when it runs out). With the kids deals the lower price wins; the coupon wins a
-// tie, and only counts as used when it's the price applied.
-var COUPON_HEADERS = ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At'];
+// tie, and only counts as used when it's the price applied. Min kids (blank = any): the code's price only applies when
+// that many kids or more are booked (MOMHOP: ₹699 each from 7 kids); with fewer it's accepted but not used.
+var COUPON_HEADERS = ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At', 'Min kids'];
 var COUPON_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 function couponKey_(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
@@ -172,9 +173,10 @@ function parseCoupons_(values) {
   for (var i = 1; i < values.length; i++) {
     var code = String(values[i][0] || '').trim().toUpperCase();
     if (!couponKey_(code)) continue;
-    var rawPrice = values[i][1], rawUses = values[i][2];
+    var rawPrice = values[i][1], rawUses = values[i][2], rawMin = Number(values[i][5]);
     var uses = rawUses === '' || rawUses === null || rawUses === undefined || /^\s*(unlimited|no limit|any)\s*$/i.test(String(rawUses)) ? null : Number(rawUses);
     out.push({
+      minKids: rawMin >= 1 ? Math.floor(rawMin) : 1,
       code: code, key: couponKey_(code),
       childPrice: rawPrice === '' || rawPrice === null || rawPrice === undefined ? NaN : Number(rawPrice),
       usesAllowed: uses, note: String(values[i][3] || ''),
@@ -199,7 +201,7 @@ function couponUses_(bookings, nowMs, skipId) {
   return uses;
 }
 
-/** Checks a coupon code. Returns {ok, value: {code, childPrice}} or {ok: false, code, error}. */
+/** Checks a coupon code. Returns {ok, value: {code, childPrice, minKids}} or {ok: false, code, error}. */
 function checkCoupon_(raw, coupons, bookings, nowMs, skipId) {
   var key = couponKey_(raw);
   if (!key) return { ok: false, code: 'NO_COUPON', error: 'Enter your coupon code.' };
@@ -212,7 +214,7 @@ function checkCoupon_(raw, coupons, bookings, nowMs, skipId) {
   if (c.usesAllowed !== null && u && u.total >= c.usesAllowed) {
     return { ok: false, code: 'COUPON_USED', error: c.usesAllowed === 1 ? 'This coupon code has already been used.' : 'This coupon code has been used up.' };
   }
-  return { ok: true, value: { code: c.code, childPrice: c.childPrice } };
+  return { ok: true, value: { code: c.code, childPrice: c.childPrice, minKids: c.minKids } };
 }
 
 /** New random codes like XMAS-7KQ2A, none matching a code in `taken` (couponKey_ → true). */
@@ -483,7 +485,7 @@ function apiCreateHold(p) {
       upi: { id: CONFIG.UPI_ID, payee: CONFIG.UPI_PAYEE, uri: upiUri(amounts.total, id) }
     };
     if (order) res.razorpay = { keyId: rzp.id, orderId: order.id, amount: order.amount, currency: order.currency, test: rzp.test };
-    if (coupon) res.coupon = { code: coupon.code, childPrice: coupon.childPrice, applied: !!usedCoupon };
+    if (coupon) res.coupon = { code: coupon.code, childPrice: coupon.childPrice, minKids: coupon.minKids, applied: !!usedCoupon };
     return res;
   });
 }
@@ -735,7 +737,7 @@ function apiAdminList() {
   var uses = couponUses_(rows.map(function (r) { return r.b; }), now, '');
   var coupons = readCoupons_().map(function (c) {
     var u = uses[c.key] || { paid: 0, held: 0 };
-    return { code: c.code, childPrice: c.childPrice, usesAllowed: c.usesAllowed, note: c.note, createdAt: c.createdAt, paid: u.paid, held: u.held };
+    return { code: c.code, childPrice: c.childPrice, minKids: c.minKids, usesAllowed: c.usesAllowed, note: c.note, createdAt: c.createdAt, paid: u.paid, held: u.held };
   });
   return {
     ok: true, slots: slotView, totals: { capacity: totalCapacity, counted: totalCounted }, bookings: bookings, prices: CONFIG.PRICES, coupons: coupons,
@@ -752,6 +754,7 @@ function nameCode_(name, suffix) { return String(name || '').toUpperCase().repla
  *    note. A name whose code is already there is skipped (listed in `skipped`), so the same list can be run again.
  *  - otherwise count random one-time codes like XMAS-7KQ2A, or one code with the name given (p.code).
  * childPrice: the price per child with the code. usesAllowed: 1 = one booking only; blank/null = no limit.
+ * minKids: the price only applies from that many kids (default 1).
  */
 function apiAdminGenerateCoupons(p) {
   var names = Array.isArray(p.names) ? p.names.map(function (n) { return String(n || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60); }).filter(Boolean) : null;
@@ -768,14 +771,20 @@ function apiAdminGenerateCoupons(p) {
   var uses = p.usesAllowed === '' || p.usesAllowed === null || p.usesAllowed === undefined ? null : toInt(p.usesAllowed);
   var prefix = String(p.prefix || 'XMAS').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'XMAS';
   var note = String(p.note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
+  var minKids = p.minKids === '' || p.minKids === null || p.minKids === undefined ? 1 : toInt(p.minKids);
+  if (!(minKids >= 1 && minKids <= 40)) return { ok: false, code: 'BAD_MIN', error: 'Min kids must be 1 to 40.' };
   if (custom && !/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(custom)) return { ok: false, code: 'BAD_CODE', error: 'A code is 3 to 24 letters or numbers (a dash is fine).' };
   if (!names && !(count >= 1 && count <= 200)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
   if (!(price >= 0 && price < CONFIG.PRICES.CHILD_TICKET)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + rupees(CONFIG.PRICES.CHILD_TICKET) + '.' };
   if (uses !== null && !(uses >= 1 && uses <= 10000)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
   return withLock(function () {
     var sh = couponSheet_(true);
+    var all = sh.getDataRange().getValues();
+    if ((all[0] || [])[COUPON_HEADERS.length - 1] !== COUPON_HEADERS[COUPON_HEADERS.length - 1]) { // a tab made before 'Min kids'
+      sh.getRange(1, 1, 1, COUPON_HEADERS.length).setValues([COUPON_HEADERS]).setFontWeight('bold').setBackground('#F1ECFA');
+    }
     var taken = {};
-    parseCoupons_(sh.getDataRange().getValues()).forEach(function (c) { taken[c.key] = true; });
+    parseCoupons_(all).forEach(function (c) { taken[c.key] = true; });
     (CONFIG.PRICES.GROUP_DEALS || []).forEach(function (d) { taken[couponKey_(d.code)] = true; });
     Object.keys(CONFIG.PARTNERS || {}).forEach(function (k) { taken[couponKey_(CONFIG.PARTNERS[k].code)] = true; });
     if (custom && taken[couponKey_(custom)]) return { ok: false, code: 'CODE_TAKEN', error: custom + ' already exists.' };
@@ -794,9 +803,9 @@ function apiAdminGenerateCoupons(p) {
       var at = new Date();
       var start = sh.getLastRow() + 1;
       sh.getRange(start, 1, made.length, 1).setNumberFormat('@'); // codes stay text
-      sh.getRange(start, 1, made.length, COUPON_HEADERS.length).setValues(made.map(function (m) { return [m.code, price, uses === null ? '' : uses, m.note, at]; }));
+      sh.getRange(start, 1, made.length, COUPON_HEADERS.length).setValues(made.map(function (m) { return [m.code, price, uses === null ? '' : uses, m.note, at, minKids > 1 ? minKids : '']; }));
     }
-    return { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, note: note };
+    return { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, minKids: minKids, note: note };
   });
 }
 

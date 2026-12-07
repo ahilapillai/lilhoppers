@@ -109,6 +109,9 @@ Parents tap "Have a coupon code?" under the total on the booking page, type a co
     her followers can use (no limit), plus a link that applies it. Names that already have a code are skipped.
   - **One-time codes:** random codes like XMAS-7KQ2A, each good for one booking (giveaways).
 - The codes list shows each code's paid bookings, kids and amount, most bookings first.
+- **Min kids** (admin form, or the Min kids column in the Coupons tab): the code's price only applies from that many
+  kids, e.g. MOMHOP = ₹699 each from 7 kids. With fewer kids the code is accepted, the page says
+  "MOMHOP: ₹699 each when you book 7+ kids", and the normal price applies.
 - They're kept in the **Coupons** tab of the Sheet (made the first time): Code, Price per child, Uses allowed, Note,
   Created At. You can also type codes in there by hand. To switch a code off, set Uses allowed to 0 or delete the row.
 - The add-ons (extra parent, Santa gift) and the booking fee are charged as usual.

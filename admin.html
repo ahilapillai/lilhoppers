@@ -62,10 +62,11 @@
 <label data-kind="random" hidden>For<input id="cNote" maxlength="80" placeholder="e.g. Instagram giveaway"></label>
 <label>Price per child (₹)<input id="cPrice" type="number" min="0" max="898" step="1" value="799" inputmode="numeric" required></label>
 <label>Uses per code<input id="cUses" type="number" min="1" max="10000" step="1" value="" placeholder="No limit" inputmode="numeric"></label>
+<label>Min kids<input id="cMin" type="number" min="1" max="40" step="1" value="1" inputmode="numeric"></label>
 <p class="ad-cf-preview" id="cPreview" data-kind="names" aria-live="polite"></p>
 <button type="submit" class="ad-btn" id="cGo">Make codes</button>
 </form>
-<p class="ad-help"><strong>Influencer codes:</strong> one code per name, made from the name (Priya → PRIYA100), for all her followers to use. <strong>One-time codes:</strong> random codes, each good for one booking (giveaways). Every code gives its price per child; add-ons are charged as usual, and a cheaper kids deal (5+ kids) still wins. To switch a code off, set its Uses allowed to 0 in the Coupons tab of the Sheet.</p>
+<p class="ad-help"><strong>Influencer codes:</strong> one code per name, made from the name (Priya → PRIYA100), for all her followers to use. <strong>One-time codes:</strong> random codes, each good for one booking (giveaways). Every code gives its price per child; add-ons are charged as usual, and a cheaper kids deal (5+ kids) still wins. <strong>Min kids:</strong> the price only applies when that many kids or more are booked (e.g. 7 for a ₹699 group code). To switch a code off, set its Uses allowed to 0 in the Coupons tab of the Sheet.</p>
 <p class="ad-error" id="cError" role="alert" hidden></p>
 <div class="ad-new-codes" id="newCodes" hidden>
 <div class="ad-new-head"><strong id="newCodesHead"></strong><button type="button" class="ad-btn ad-btn-sm ad-btn-light" id="copyCodes">Copy all</button></div>

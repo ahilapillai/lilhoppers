@@ -659,6 +659,23 @@ with sync_playwright() as p:
     lp.wait_for_timeout(150)
     check(lp.inner_text('#sumPeek') == '₹3,784' and lp.inner_text('#couponOnText') == 'SCHOOL100 not needed: LILHOP5 is lower', 'coupons: 5 kids: LILHOP5 (₹749) wins, and it says so (%s)' % lp.inner_text('#couponOnText'))
 
+    # Min kids: MOMHOP gives ₹699 each from 7 kids
+    ad.click('.ad-seg label >> nth=0'); ad.fill('#cNames', 'Mom'); ad.fill('#cSuffix', 'HOP'); ad.fill('#cPrice', '699'); ad.fill('#cMin', '7'); ad.click('#cGo')
+    ad.wait_for_function("document.querySelector('#newCodesList').value.startsWith('Mom: MOMHOP')")
+    check('from 7 kids' in ad.inner_text('#newCodesHead'), 'coupons: a code can need a minimum of kids (%s)' % ad.inner_text('#newCodesHead'))
+    mp = cc.new_page(); mp.on('pageerror', lambda e: cerr.append(str(e)))
+    mp.goto(BASE + '/book.html?coupon=momhop'); mp.wait_for_selector('#couponOn:not([hidden])'); mp.click('.bk-slot >> nth=0'); mp.wait_for_timeout(150)
+    check(mp.inner_text('#couponOnText') == 'MOMHOP: ₹699 each when you book 7+ kids' and mp.inner_text('#sumPeek') == '₹938', 'coupons: MOMHOP with 1 kid: accepted, says it applies from 7 kids, price unchanged (%s)' % mp.inner_text('#couponOnText'))
+    for _ in range(4): mp.click('#kidsPlus')
+    mp.wait_for_timeout(150)
+    check(mp.inner_text('#kidsDeal') == 'LILHOP5 applied: ₹749 per child · 7+ kids for ₹699 each' and mp.inner_text('#sumPeek') == '₹3,784', 'coupons: 5 kids: LILHOP5, and the next step says 7+ kids for ₹699 (%s)' % mp.inner_text('#kidsDeal'))
+    for _ in range(2): mp.click('#kidsPlus')
+    mp.wait_for_timeout(150)
+    check(mp.inner_text('#couponOnText') == '✓ MOMHOP applied' and mp.inner_text('#sumPeek') == '₹4,932', 'coupons: 7 kids with MOMHOP = 7 × ₹699 + ₹39 = ₹4,932 (%s)' % mp.inner_text('#sumPeek'))
+    ad.click('#refresh'); ad.wait_for_timeout(300)
+    check('from 7 kids' in ad.inner_text('#couponRows'), 'admin: the codes list shows "from 7 kids"')
+    ad.click('.ad-seg label >> nth=1'); ad.fill('#cMin', '1'); ad.fill('#cPrice', '799')
+
     # the code gets used up between Apply and Pay: it's taken off with a clear message
     pa = cc.new_page(); pa.on('pageerror', lambda e: cerr.append(str(e)))
     pa.goto(BASE + '/book.html'); pa.wait_for_selector('.bk-slot'); pa.click('.bk-slot >> nth=2')

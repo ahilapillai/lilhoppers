@@ -533,6 +533,36 @@ with sync_playwright() as p:
     check(q.locator('#qr').is_visible() and not q.locator('#payOnline').is_visible(), 'razorpay: without ?pay=razorpay the QR is shown as before')
     check(not rerr, 'razorpay: no script errors ' + str(rerr[:2]))
 
+    # ---------- email typos: "Did you mean …@gmail.com?" under the field; Pay waits until it's sorted ----------
+    for vp in ({'width': 390, 'height': 844}, {'width': 1280, 'height': 900}):
+        ec = rb.new_context(viewport=vp, is_mobile=vp['width'] < 500, has_touch=vp['width'] < 500); ep = ec.new_page(); eerr = []
+        ep.on('pageerror', lambda e: eerr.append(str(e)))
+        ep.goto(BASE + '/book.html'); ep.wait_for_selector('.bk-slot'); ep.click('.bk-slot >> nth=0')
+        ep.fill('#phone', '9845088888')
+        ep.fill('#email', 'renukasheshadri@yahoo.co.com'); ep.locator('#phone').focus(); ep.wait_for_timeout(150)
+        hint = ep.inner_text('#emailHint') if ep.is_visible('#emailHint') else ''
+        check('renukasheshadri@yahoo.com' in hint and 'renukasheshadri@yahoo.co.in' in hint and ep.locator('.bk-hint-keep').count() == 0,
+              'email (%dpx): yahoo.co.com → "Did you mean …@yahoo.com or …@yahoo.co.in?", no "keep" (it can\'t work)' % vp['width'])
+        if vp['width'] < 500: ep.screenshot(path=f'{OUT}/email-hint-mobile.png')
+        ep.click('#toPay'); ep.wait_for_timeout(200)
+        check(ep.inner_text('#chooseError') == 'Please check your email address.' and ep.locator('#step-paid').is_hidden() and ep.get_attribute('#email', 'aria-invalid') == 'true',
+              'email (%dpx): Pay waits: "Please check your email address."' % vp['width'])
+        ep.click('.bk-hint-use >> nth=0'); ep.wait_for_timeout(100)
+        check(ep.input_value('#email') == 'renukasheshadri@yahoo.com' and ep.locator('#emailHint').is_hidden() and ep.locator('#chooseError').is_hidden(),
+              'email (%dpx): one tap fixes it; the hint and the error go away' % vp['width'])
+        # a likely typo can be kept
+        ep.fill('#email', 'mom@gmial.com'); ep.locator('#phone').focus(); ep.wait_for_timeout(150)
+        check('mom@gmail.com' in ep.inner_text('#emailHint') and ep.is_visible('.bk-hint-keep'), 'email (%dpx): gmial.com → "Did you mean mom@gmail.com?" with "No, mine is right"' % vp['width'])
+        ep.click('.bk-hint-keep'); ep.wait_for_timeout(100)
+        check(ep.locator('#emailHint').is_hidden() and ep.input_value('#email') == 'mom@gmial.com', 'email (%dpx): "No, mine is right" keeps it' % vp['width'])
+        # typing a fresh typo shows it after a pause, without leaving the field
+        ep.fill('#email', ''); ep.type('#email', 'dad@gmail.con', delay=20); ep.wait_for_timeout(1500)
+        check(ep.is_visible('#emailHint') and 'dad@gmail.com' in ep.inner_text('#emailHint'), 'email (%dpx): a typo shows after a pause in typing' % vp['width'])
+        ep.fill('#email', 'dad@gmail.com'); ep.locator('#phone').focus(); ep.wait_for_timeout(150)
+        check(ep.locator('#emailHint').is_hidden(), 'email (%dpx): a good address: no hint' % vp['width'])
+        check(not eerr, 'email (%dpx): no script errors %s' % (vp['width'], eerr[:2]))
+        ec.close()
+
     # ---------- partner link: lilhoppers.co/bhuvya is the booking page at ₹799 per child, bookings tagged "Bhuvya" ----------
     import subprocess
     gen = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'partner_pages.py'), '--check'], capture_output=True, text=True)

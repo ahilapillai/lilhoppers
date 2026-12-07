@@ -399,8 +399,9 @@
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   function phoneDigits(v) { var d = String(v || '').replace(/\D/g, ''); return d.length === 12 && d.indexOf('91') === 0 ? d.slice(2) : d; }
   function prettyPhone(d) { return d.length > 5 ? d.slice(0, 5) + ' ' + d.slice(5) : d; }
-  var CONTACT_MSGS = { email: 'Add a valid email address.', phone: 'Add a 10-digit mobile number.' };
+  var CONTACT_MSGS = { email: 'Add a valid email address.', phone: 'Add a 10-digit mobile number.', emailTypo: 'Please check your email address.' };
   function contactProblem() {
+    if (emailTypo()) return 'emailTypo';
     if (!EMAIL_RE.test(state.email) || state.email.length > 120) return 'email';
     if (!/^[6-9]\d{9}$/.test(state.phone)) return 'phone';
     return '';
@@ -409,13 +410,61 @@
     var id = contactProblem();
     if (!id) return false;
     T.track('booking_error', { step: state.step, reason: id });
-    $(id).setAttribute('aria-invalid', 'true'); $(id).focus();
+    var field = $(id === 'phone' ? 'phone' : 'email');
+    field.setAttribute('aria-invalid', 'true'); field.focus();
+    if (id === 'emailTypo') { renderEmailHint(true); $('emailHint').scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     showError($('chooseError'), CONTACT_MSGS[id]);
     return true;
   }
+
+  /* Email typos (see emailcheck.js): "Did you mean renuka@gmail.com?" under the field, with a one-tap fix.
+     An address that can't work (gmail.vom, yahoo.co.com) has to be changed; a likely typo (gmial.com) can be kept
+     with "No, mine is right". Pay waits until it's sorted, so the confirmation and entry QR reach the parent. */
+  var EC = window.LH_EMAIL_CHECK, emailKept = '', emailHintTimer = null;
+  function emailTypo() {
+    var s = EC && EC.suggest(state.email);
+    return s && !(s.sure === false && emailKept === state.email) ? s : null;
+  }
+  function renderEmailHint(force) {
+    var box = $('emailHint'), s = emailTypo();
+    if (!s) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!force && box.getAttribute('data-for') === state.email && !box.hidden) return;
+    var at = function (e) { return '@' + e.split('@')[1]; };
+    var opts = s.options;
+    box.innerHTML = '<p>Did you mean ' + opts.map(function (o) { return '<strong>' + esc(o) + '</strong>'; }).join(' or ') + '?</p>' +
+      '<div class="bk-email-hint-btns">' +
+      opts.map(function (o) { return '<button type="button" class="bk-hint-use" data-email="' + esc(o) + '">' + (opts.length > 1 ? 'Use ' + esc(at(o)) : 'Yes, use it') + '</button>'; }).join('') +
+      (s.sure ? '' : '<button type="button" class="bk-hint-keep">No, mine is right</button>') + '</div>';
+    box.setAttribute('data-for', state.email);
+    box.classList.toggle('is-sure', !!s.sure);
+    if (box.hidden) T.track('email_suggest', { sure: s.sure ? 'yes' : 'no' });
+    box.hidden = false;
+  }
+  $('emailHint').addEventListener('click', function (e) {
+    var use = e.target.closest('.bk-hint-use'), keep = e.target.closest('.bk-hint-keep');
+    if (use) {
+      $('email').value = use.getAttribute('data-email'); state.email = $('email').value;
+      T.track('email_suggest_used');
+    } else if (keep) {
+      emailKept = state.email; T.track('email_suggest_kept');
+    } else return;
+    contactEdited($('email'));
+    renderEmailHint();
+    if (use || keep) $('email').removeAttribute('aria-invalid');
+  });
+  // Checked when they leave the field, and after a pause in typing once the address looks complete.
+  $('email').addEventListener('change', function () { renderEmailHint(); });
+  $('email').addEventListener('blur', function () { renderEmailHint(); });
   $('email').value = state.email;
   $('phone').value = prettyPhone(state.phone);
-  $('email').addEventListener('input', function (e) { state.email = e.target.value.trim(); contactEdited(e.target); });
+  $('email').addEventListener('input', function (e) {
+    state.email = e.target.value.trim(); contactEdited(e.target);
+    var box = $('emailHint');
+    if (!box.hidden && box.getAttribute('data-for') !== state.email) box.hidden = true;
+    clearTimeout(emailHintTimer);
+    emailHintTimer = setTimeout(function () { if (EMAIL_RE.test(state.email) || /@.+,/.test(state.email)) renderEmailHint(); }, 1200);
+  });
+  if (state.email) renderEmailHint(); // a typo saved from before
   $('phone').addEventListener('input', function (e) {
     e.target.value = e.target.value.replace(/[^\d +]/g, '').slice(0, 16);
     state.phone = phoneDigits(e.target.value); contactEdited(e.target);
@@ -423,7 +472,7 @@
   function contactEdited(el) {
     el.removeAttribute('aria-invalid');
     var err = $('chooseError');
-    if (err.textContent === CONTACT_MSGS.email || err.textContent === CONTACT_MSGS.phone) showError(err, '');
+    if (err.textContent === CONTACT_MSGS.email || err.textContent === CONTACT_MSGS.phone || (err.textContent === CONTACT_MSGS.emailTypo && !emailTypo())) showError(err, '');
     persist();
   }
 

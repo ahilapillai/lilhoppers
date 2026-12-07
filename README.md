@@ -119,3 +119,10 @@ Parents tap "Have a coupon code?" under the total on the booking page, type a co
   isn't used up.
 - A code counts as used while its booking is paid, being checked or held. An unpaid hold frees it after 20 minutes.
 - Bookings show the code in the Coupon column, on the admin page ("coupon XMAS-…", searchable) and in the alert subject.
+
+## Email typo check
+
+On the booking page, a likely typo in the email gets "Did you mean renuka@gmail.com?" under the field, with a one-tap
+fix (`assets/js/emailcheck.js`, tested in `tests/emailcheck.test.js`). Addresses that can't work (gmail.vom, yahoo.co.com,
+company.con, a comma for a dot, no ".com") must be changed before Pay; a likely typo (gmial.com, hotmial.com) can be
+kept with "No, mine is right". School and office addresses are left alone.

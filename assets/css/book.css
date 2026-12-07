@@ -325,3 +325,14 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-coupon-on.is-idle{color:#D2C8E6}
 .bk-coupon-on .bk-link{font-size:14px;color:#D2C8E6}
 .bk-coupon-error{margin:0;font-size:14px;font-weight:700;line-height:1.4;color:#FFB4A8}
+
+/* Email typo hint under the field: "Did you mean renuka@gmail.com?" */
+.bk-email-hint{margin-top:2px;padding:10px 12px;border-radius:12px;background:rgba(252,212,25,.14);border:1px solid rgba(252,212,25,.55);color:#FFF8EC;font-size:14px;line-height:1.4}
+.bk-email-hint[hidden]{display:none}
+.bk-email-hint p{margin:0 0 8px;overflow-wrap:anywhere}
+.bk-email-hint strong{color:#FCD419}
+.bk-email-hint-btns{display:flex;flex-wrap:wrap;gap:8px}
+.bk-hint-use,.bk-hint-keep{min-height:36px;padding:0 14px;border-radius:999px;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.bk-hint-use{border:0;background:#FCD419;color:#2A1D45}
+.bk-hint-keep{border:1.5px solid rgba(255,248,236,.5);background:transparent;color:#FFF8EC}
+.bk-hint-use:focus-visible,.bk-hint-keep:focus-visible{outline:3px solid #fff;outline-offset:2px}

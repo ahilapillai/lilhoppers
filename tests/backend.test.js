@@ -1173,7 +1173,7 @@ test('coupons: the admin page makes one-time codes in a Coupons tab (made the fi
   res.codes.forEach((c) => assert.match(c, /^XMAS-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/));
   assert.equal(new Set(res.codes).size, 5);
   const sh = env.sheets.Coupons.data;
-  assert.deepEqual([...sh[0]], ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At']);
+  assert.deepEqual([...sh[0]], ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At', 'Min kids']);
   assert.deepEqual(sh.slice(1).map((r) => [...r.slice(0, 4)]), res.codes.map((c) => [c, 799, 1, 'Giveaway']));
   assert.ok(env.sheets.Coupons.formats.some((f) => f.c === 1 && f.f === '@'), 'codes are stored as text');
   // a code with its own name, shared (no limit)
@@ -1187,14 +1187,14 @@ test('coupons: the admin page makes one-time codes in a Coupons tab (made the fi
   assert.equal(env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), count: 1, childPrice: 799, usesAllowed: 0 }).code, 'BAD_USES');
   const list = env.call({ action: 'adminList', passcode: ADMIN(env) });
   assert.equal(list.coupons.length, 6);
-  assert.deepEqual(list.coupons[0], { code: res.codes[0], childPrice: 799, usesAllowed: 1, note: 'Giveaway', createdAt: list.coupons[0].createdAt, paid: 0, held: 0 });
+  assert.deepEqual(list.coupons[0], { code: res.codes[0], childPrice: 799, minKids: 1, usesAllowed: 1, note: 'Giveaway', createdAt: list.coupons[0].createdAt, paid: 0, held: 0 });
   assert.equal(list.coupons[5].usesAllowed, null);
 });
 
 test('coupons: Apply checks the code; it gives ₹799 per child with add-ons as usual', () => {
   const env = load();
   const [code] = gen(env, { count: 1 }).codes;
-  assert.deepEqual(env.call({ action: 'checkCoupon', coupon: ' ' + code.toLowerCase().replace('-', '') + ' ' }), { ok: true, coupon: { code, childPrice: 799 } });
+  assert.deepEqual(env.call({ action: 'checkCoupon', coupon: ' ' + code.toLowerCase().replace('-', '') + ' ' }), { ok: true, coupon: { code, childPrice: 799, minKids: 1 } });
   assert.equal(env.call({ action: 'checkCoupon', coupon: 'NOPE-12345' }).code, 'COUPON_UNKNOWN');
   assert.equal(env.call({ action: 'checkCoupon', coupon: '' }).code, 'NO_COUPON');
   const auto = env.call({ action: 'checkCoupon', coupon: 'lilhop2' });
@@ -1207,7 +1207,7 @@ test('coupons: Apply checks the code; it gives ₹799 per child with add-ons as 
   assert.equal(hold.amounts.childPrice, 799);
   assert.equal(hold.amounts.discount, 100);
   assert.equal(hold.amounts.total, 799 + 199 + 299 + 39);
-  assert.deepEqual(hold.coupon, { code, childPrice: 799, applied: true });
+  assert.deepEqual(hold.coupon, { code, childPrice: 799, minKids: 1, applied: true });
   assert.equal(bookingRow(env, hold.bookingId)['Coupon'], code);
 });
 
@@ -1246,7 +1246,7 @@ test('coupons: the better price wins with the kids deals; the coupon only counts
   const five = env.call({ action: 'createHold', slotId: 'S1', children: 5, coupon: code });
   assert.equal(five.amounts.couponCode, 'LILHOP5');
   assert.equal(five.amounts.total, 5 * 749 + 39);
-  assert.deepEqual(five.coupon, { code, childPrice: 799, applied: false });
+  assert.deepEqual(five.coupon, { code, childPrice: 799, minKids: 1, applied: false });
   assert.ok(!bookingRow(env, five.bookingId)['Coupon'], 'not saved on the booking');
   assert.equal(env.call({ action: 'checkCoupon', coupon: code }).ok, true, 'not used up');
   const two = env.call({ action: 'createHold', slotId: 'S2', children: 2, coupon: code, email: 'b@example.com', phone: '9845011111' });
@@ -1329,4 +1329,30 @@ test('coupons: influencer codes, one per name (Priya → PRIYA100), kept with th
   const list = env.call({ action: 'adminList', passcode: ADMIN(env) });
   assert.equal(list.coupons.find((c) => c.code === 'PRIYA100').held, 3);
   assert.equal(list.coupons.find((c) => c.code === 'PRIYA100').note, 'Priya');
+});
+
+test('coupons: Min kids: MOMHOP gives ₹699 each from 7 kids; with fewer it is accepted but not used', () => {
+  const env = load();
+  // an older Coupons tab without the Min kids column gets it when codes are made
+  gen(env, { count: 1 });
+  env.sheets.Coupons.data[0] = env.sheets.Coupons.data[0].slice(0, 5);
+  const res = env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), code: 'momhop', childPrice: 699, usesAllowed: '', minKids: 7, note: 'Moms group' });
+  assert.deepEqual([res.codes[0], res.minKids], ['MOMHOP', 7]);
+  assert.equal(env.sheets.Coupons.data[0][5], 'Min kids');
+  assert.deepEqual([...env.sheets.Coupons.data[2]].filter((v, i) => i !== 4), ['MOMHOP', 699, '', 'Moms group', 7]);
+  assert.equal(env.call({ action: 'adminGenerateCoupons', passcode: ADMIN(env), code: 'X100', childPrice: 699, minKids: 0 }).code, 'BAD_MIN');
+  assert.deepEqual(env.call({ action: 'checkCoupon', coupon: 'MomHop' }), { ok: true, coupon: { code: 'MOMHOP', childPrice: 699, minKids: 7 } });
+  const hold = (n, i) => env.call({ action: 'createHold', slotId: 'S1', children: n, coupon: 'MOMHOP', email: 'm' + i + '@example.com', phone: '98450' + String(30000 + i) });
+  const one = hold(1, 1);
+  assert.deepEqual([one.amounts.total, one.amounts.couponCode, one.coupon.applied], [938, '', false]);
+  assert.ok(!bookingRow(env, one.bookingId)['Coupon'], 'not saved on the booking');
+  const six = hold(6, 2);
+  assert.deepEqual([six.amounts.couponCode, six.amounts.total], ['LILHOP5', 6 * 749 + 39]);
+  const seven = hold(7, 3);
+  assert.deepEqual([seven.amounts.couponCode, seven.amounts.childPrice, seven.amounts.total, seven.coupon.applied], ['MOMHOP', 699, 7 * 699 + 39, true]);
+  assert.equal(bookingRow(env, seven.bookingId)['Coupon'], 'MOMHOP');
+  // a code typed by hand with Min kids in the sheet works the same
+  env.sheets.Coupons.data.push(['BIGFAM', 650, '', '', '', '10']);
+  assert.equal(env.call({ action: 'createHold', slotId: 'S2', children: 9, coupon: 'bigfam', email: 'z@example.com', phone: '9845039999' }).amounts.couponCode, 'LILHOP5');
+  assert.equal(env.call({ action: 'adminList', passcode: ADMIN(env) }).coupons.find((c) => c.code === 'MOMHOP').minKids, 7);
 });

@@ -121,7 +121,7 @@
       db.bookings.push(b);
       out = { ok: true, bookingId: id, slot: { id: slot.id, label: slot.label, time: slot.time }, amounts: a, holdExpiresAt: b.holdExpiresAt,
         upi: { id: cfg.UPI_ID, payee: cfg.UPI_PAYEE, uri: P.upiUri(cfg.UPI_ID, cfg.UPI_PAYEE, a.total, id) } };
-      if (cp) out.coupon = { code: cp.code, childPrice: cp.childPrice, applied: !!usedCp };
+      if (cp) out.coupon = { code: cp.code, childPrice: cp.childPrice, minKids: cp.minKids || 1, applied: !!usedCp };
       // book.html?pay=razorpay: a stand-in Razorpay order (demoCheckout below plays the payment window).
       if (p.pay === 'razorpay') {
         b.paymentMethod = 'Razorpay (demo)'; b.rzpOrderId = 'order_DEMO' + Math.floor(100000 + Math.random() * 900000);
@@ -190,6 +190,8 @@
       if (!names && !(cnt >= 1 && cnt <= 200 && Math.floor(cnt) === cnt)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
       if (!(price >= 0 && price < cfg.PRICES.CHILD_TICKET && Math.floor(price) === price)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + P.rupees(cfg.PRICES.CHILD_TICKET) + '.' };
       if (uses !== null && !(uses >= 1 && uses <= 10000 && Math.floor(uses) === uses)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
+      var minKids = p.minKids === '' || p.minKids === null || p.minKids === undefined ? 1 : Number(p.minKids);
+      if (!(minKids >= 1 && minKids <= 40 && Math.floor(minKids) === minKids)) return { ok: false, code: 'BAD_MIN', error: 'Min kids must be 1 to 40.' };
       var taken = {};
       db.coupons.concat(cfg.PRICES.GROUP_DEALS || []).forEach(function (c) { taken[couponKey(c.code)] = true; });
       Object.keys(cfg.PARTNERS || {}).forEach(function (k) { taken[couponKey(cfg.PARTNERS[k].code)] = true; });
@@ -207,8 +209,8 @@
           if (!taken[couponKey(nc)]) { taken[couponKey(nc)] = true; made.push({ code: nc, note: note }); }
         }
       }
-      made.forEach(function (m) { db.coupons.push({ code: m.code, childPrice: price, usesAllowed: uses, note: m.note, createdAt: new Date(now).toISOString() }); });
-      out = { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, note: note };
+      made.forEach(function (m) { db.coupons.push({ code: m.code, childPrice: price, minKids: minKids, usesAllowed: uses, note: m.note, createdAt: new Date(now).toISOString() }); });
+      out = { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, minKids: minKids, note: note };
     } else if (p.action === 'adminVerify') {
       var v = find(db, p.bookingId);
       if (!v || v.status !== 'Pending Verification') return { ok: false, code: 'BAD_STATE', error: 'Only bookings that are Pending Verification can be verified.' };
@@ -257,7 +259,7 @@
   function pricesFor(ref, coupon) {
     var pa = partner(ref), x = JSON.parse(JSON.stringify(cfg.PRICES));
     if (pa) x.GROUP_DEALS = [{ code: pa.code, minChildren: 1, childPrice: pa.childPrice }].concat(x.GROUP_DEALS || []);
-    if (coupon) x.GROUP_DEALS = [{ code: coupon.code, minChildren: 1, childPrice: coupon.childPrice }].concat(x.GROUP_DEALS || []);
+    if (coupon) x.GROUP_DEALS = [{ code: coupon.code, minChildren: coupon.minKids || 1, childPrice: coupon.childPrice }].concat(x.GROUP_DEALS || []);
     return x;
   }
 
@@ -286,7 +288,7 @@
     if (c.usesAllowed !== null && !(c.usesAllowed > 0)) return { ok: false, code: 'COUPON_OFF', error: 'This coupon code is no longer valid.' };
     var x = couponUses(db, now, skipId)[key];
     if (c.usesAllowed !== null && x && x.total >= c.usesAllowed) return { ok: false, code: 'COUPON_USED', error: c.usesAllowed === 1 ? 'This coupon code has already been used.' : 'This coupon code has been used up.' };
-    return { ok: true, value: { code: c.code, childPrice: c.childPrice } };
+    return { ok: true, value: { code: c.code, childPrice: c.childPrice, minKids: c.minKids || 1 } };
   }
 
   /* Demo mode's stand-in for Razorpay's checkout: "pays" straight away. For tests, window.LH_DEMO_PAY = 'fail' or 'dismiss'. */

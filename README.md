@@ -126,3 +126,10 @@ On the booking page, a likely typo in the email gets "Did you mean renuka@gmail.
 fix (`assets/js/emailcheck.js`, tested in `tests/emailcheck.test.js`). Addresses that can't work (gmail.vom, yahoo.co.com,
 company.con, a comma for a dot, no ".com") must be changed before Pay; a likely typo (gmial.com, hotmial.com) can be
 kept with "No, mine is right". School and office addresses are left alone.
+
+## Children's names
+
+"Your details" on the booking page asks each child's name (one field per child, required before Pay). They're saved in
+the Child Names column (and Gift Names when the Santa gift is ticked: one gift per child, so the same names) and shown
+in the confirmation email, the admin page and at check-in. Online bookings made before 8 Dec only have Gift Names (when
+they took the gift); the admin page and check-in show those instead.

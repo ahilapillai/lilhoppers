@@ -245,15 +245,28 @@ function validateSelection(p, slots) {
   var giftQty = p.giftQty === undefined || p.giftQty === null ? 0 : toInt(p.giftQty);
   if (!(giftQty >= 0 && giftQty <= children)) return { ok: false, code: 'BAD_GIFTS', error: 'Santa gifts can be 0 up to the number of children.' };
   if (p.extraParent !== true && p.extraParent !== false && p.extraParent !== undefined) return { ok: false, code: 'BAD_EXTRA_PARENT', error: 'Extra parent must be yes or no.' };
-  // The Santa gift is personalised: one child's name per gift (pages from before this change don't send names).
+  var cleanName = function (n) { return String(n || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); };
+  // Each child's name (the booking page asks before Pay; it's sent once every name is filled in).
+  var childNames = null;
+  if (Array.isArray(p.childNames)) {
+    childNames = p.childNames.slice(0, children).map(cleanName);
+    if (childNames.length < children || childNames.some(function (n) { return !n; })) {
+      return { ok: false, code: 'NO_CHILD_NAME', error: children === 1 ? "Add your child's name." : "Add each child's name." };
+    }
+  }
+  // The Santa gift is personalised: one child's name per gift (the children's names, or sent on their own by older pages).
   var giftNames = null;
   if (Array.isArray(p.giftNames)) {
-    giftNames = p.giftNames.slice(0, giftQty).map(function (n) { return String(n || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); });
+    giftNames = p.giftNames.slice(0, giftQty).map(cleanName);
     if (giftNames.length < giftQty || giftNames.some(function (n) { return !n; })) {
       return { ok: false, code: 'NO_GIFT_NAME', error: giftQty === 1 ? "Add your child's name for the Santa gift." : "Add each child's name for the Santa gifts." };
     }
+  } else if (childNames && giftQty) {
+    giftNames = childNames.slice(0, giftQty);
   }
-  return { ok: true, value: { slot: slot, children: children, extraParent: p.extraParent === true, giftQty: giftQty, giftNames: giftNames } };
+  // A page from before child names were asked: one gift per child, so the gift names are the children's names.
+  if (!childNames && giftNames && giftNames.length === children) childNames = giftNames.slice();
+  return { ok: true, value: { slot: slot, children: children, extraParent: p.extraParent === true, giftQty: giftQty, giftNames: giftNames, childNames: childNames } };
 }
 
 /** Counts children per slot. Pending Verification, Verified and live holds count; Abandoned and Rejected never do. */
@@ -454,6 +467,7 @@ function apiCreateHold(p) {
     };
     if (contact) { fields['Email'] = contact.email; fields['Phone'] = contact.phone; }
     if (sel.giftNames) fields['Gift Names'] = sel.giftNames.join(', ');
+    if (sel.childNames) fields['Child Names'] = sel.childNames.join(', ');
     if (partner) fields['Referral'] = partner.name;
     if (usedCoupon || (prev && prev.b.coupon)) fields['Coupon'] = usedCoupon;
     var id = prev ? String(prev.b.bookingId) : newBookingId_(rows);
@@ -673,7 +687,7 @@ function entryPass_(b) {
     : b.status === STATUS.REJECTED ? 'rejected' : 'unpaid';
   return {
     bookingId: String(b.bookingId), verdict: verdict, status: b.status,
-    parentName: b.parentName || '', childNames: b.childNames || '',
+    parentName: b.parentName || '', childNames: b.childNames || b.giftNames || '', // older online bookings: only gift names
     children: kids, parentsIncluded: kids, extraParent: extra, grownUps: kids + (extra ? 1 : 0),
     giftQty: Number(b.giftQty) || 0, giftNames: b.giftNames || '',
     slotId: b.slotId || '', slotLabel: slot ? slot.label : '', slotTime: b.slotTime || '',

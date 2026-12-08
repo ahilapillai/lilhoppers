@@ -1356,3 +1356,28 @@ test('coupons: Min kids: MOMHOP gives ₹699 each from 7 kids; with fewer it is 
   assert.equal(env.call({ action: 'createHold', slotId: 'S2', children: 9, coupon: 'bigfam', email: 'z@example.com', phone: '9845039999' }).amounts.couponCode, 'LILHOP5');
   assert.equal(env.call({ action: 'adminList', passcode: ADMIN(env) }).coupons.find((c) => c.code === 'MOMHOP').minKids, 7);
 });
+
+test("child names: each child's name is saved; the Santa gifts use them; older pages' gift names fill in the children's names", () => {
+  const env = load();
+  const miss = env.call({ action: 'createHold', slotId: 'S1', children: 2, childNames: ['Kavi', ' '] });
+  assert.equal(miss.code, 'NO_CHILD_NAME');
+  assert.equal(miss.error, "Add each child's name.");
+  assert.equal(env.call({ action: 'createHold', slotId: 'S1', children: 1, childNames: [] }).error, "Add your child's name.");
+  const h = env.call({ action: 'createHold', slotId: 'S1', children: 2, giftQty: 2, childNames: [' Kavi  R ', 'Ira<b>'] });
+  assert.equal(h.ok, true);
+  assert.equal(bookingRow(env, h.bookingId)['Child Names'], 'Kavi R, Irab');
+  assert.equal(bookingRow(env, h.bookingId)['Gift Names'], 'Kavi R, Irab', 'gift names = the children\'s names');
+  // changing the hold without names (a new child not named yet) keeps the names saved before
+  const more = env.call({ action: 'createHold', slotId: 'S1', children: 3, giftQty: 3, previousBookingId: h.bookingId });
+  assert.equal(more.ok, true);
+  assert.equal(bookingRow(env, h.bookingId)['Child Names'], 'Kavi R, Irab');
+  env.call({ action: 'createHold', slotId: 'S1', children: 3, giftQty: 3, childNames: ['Kavi', 'Ira', 'Kabir'], previousBookingId: h.bookingId });
+  assert.equal(bookingRow(env, h.bookingId)['Child Names'], 'Kavi, Ira, Kabir');
+  // a page from before: gift names only
+  const old = env.call({ action: 'createHold', slotId: 'S2', children: 1, giftQty: 1, giftNames: ['Meera'], email: 'o@example.com', phone: '9845040000' });
+  assert.equal(bookingRow(env, old.bookingId)['Child Names'], 'Meera');
+  // check-in shows gift names for older online bookings that have no child names
+  const sh = env.sheets.Bookings.data;
+  sh.find((r) => r[0] === old.bookingId)[sh[0].indexOf('Child Names')] = '';
+  assert.equal(env.call({ action: 'adminList', passcode: env.props.ADMIN_PASSCODE }).bookings.find((b) => b.bookingId === old.bookingId).giftNames, 'Meera');
+});

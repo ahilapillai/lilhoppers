@@ -238,7 +238,7 @@
       if (st !== 'active' && st !== 'all' && status.indexOf(st) !== 0) return false;
       if (sl !== 'all' && b.slotId !== sl) return false;
       if (q) {
-        var hay = [b.bookingId, b.parentName, b.email, b.phone, b.childNames, b.utr, b.ref, b.coupon].join(' ').toLowerCase();
+        var hay = [b.bookingId, b.parentName, b.email, b.phone, b.childNames, b.giftNames, b.utr, b.ref, b.coupon].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -294,7 +294,7 @@
         '<td><span class="ad-id">' + esc(b.bookingId) + '</span><small>' + esc(when(b.createdAt)) + '</small>' + (b.ref ? '<span class="ad-check ad-c-ref">via ' + esc(b.ref) + '</span>' : '') + (b.coupon ? '<span class="ad-check ad-c-coupon">coupon ' + esc(b.coupon) + '</span>' : '') + '</td>' +
         '<td>' + esc(slot ? slot.label : b.slotId) + '<small>' + esc(b.slotTime) + '</small></td>' +
         '<td>' + (esc(b.parentName) || '<small>Not given yet</small>') + (b.email ? '<small><a href="mailto:' + esc(b.email) + '">' + esc(b.email) + '</a></small>' : '') + (b.phone ? '<small>' + esc(b.phone) + '</small>' : '') + '</td>' +
-        '<td><strong>' + esc(b.children) + '</strong><small>' + esc(b.childNames) + '</small></td>' +
+        '<td><strong>' + esc(b.children) + '</strong><small>' + esc(b.childNames || b.giftNames) + '</small></td>' +
         '<td>' + breakdown(b) + '</td>' +
         '<td><span class="ad-money">' + money(b.expectedTotal) + '</span></td>' +
         '<td><span class="ad-money' + (mismatch ? ' ad-mismatch' : '') + '">' + money(verified ? b.verifiedAmount : '') + '</span>' + (b.verifiedAt ? '<small>' + esc(when(b.verifiedAt)) + '</small>' : '') + '</td>' +

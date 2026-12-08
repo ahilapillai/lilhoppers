@@ -15,14 +15,18 @@
   var state = {
     step: 'choose', slots: [], slotId: null, children: 1, extraParent: false,
     giftOn: false, photoOk: true, hold: null, holdStale: false, result: null, shot: null,
-    email: '', phone: '', pay: '', giftNames: [], coupon: null
+    email: '', phone: '', pay: '', childNames: [], coupon: null
   };
   try {
     var saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
     if (saved && (saved.hold || saved.result)) Object.assign(state, saved);
-    else if (saved) { state.email = saved.email || ''; state.phone = saved.phone || ''; state.coupon = saved.coupon || null; } // keep the contact (and coupon) so far
+    else if (saved) { // keep the details typed so far (contact, children's names, coupon)
+      state.email = saved.email || ''; state.phone = saved.phone || ''; state.coupon = saved.coupon || null;
+      state.childNames = saved.childNames || saved.giftNames || [];
+    }
   } catch (e) { /* ignore */ }
-  state.email = state.email || ''; state.phone = state.phone || ''; state.giftNames = state.giftNames || [];
+  state.email = state.email || ''; state.phone = state.phone || '';
+  state.childNames = state.childNames || state.giftNames || []; delete state.giftNames; // saved before child names were asked
   // book.html?pay=razorpay tries online payment while Razorpay has test keys; ?pay=upi forces the QR. (Live keys: everyone pays online.)
   var payParam = (location.search.match(/[?&]pay=(razorpay|upi)\b/) || [])[1];
   if (payParam) state.pay = payParam;
@@ -32,7 +36,7 @@
       sessionStorage.setItem(KEY, JSON.stringify({
         step: state.step, slotId: state.slotId, children: state.children, extraParent: state.extraParent,
         giftOn: state.giftOn, hold: state.hold, holdStale: state.holdStale, result: state.result,
-        email: state.email, phone: state.phone, pay: state.pay, giftNames: state.giftNames, coupon: state.coupon
+        email: state.email, phone: state.phone, pay: state.pay, childNames: state.childNames, coupon: state.coupon
       }));
     } catch (e) { /* private mode */ }
   }
@@ -206,35 +210,37 @@
     $('extraParent').checked = state.extraParent;
     $('giftOn').checked = state.giftOn;
     $('photoOk').checked = !!state.photoOk;
-    renderGiftNames();
+    renderChildNames();
+    renderGiftNote();
     renderSummary();
   }
 
-  /* The gift is personalised, so each gift needs the child's name (required when the gift is ticked). */
-  var GIFT_MSG_ONE = "Add your child's name for the Santa gift.", GIFT_MSG_MANY = "Add each child's name for the Santa gifts.";
-  function giftNameList() { return state.giftNames.slice(0, giftQty()).map(function (n) { return String(n || '').trim(); }); }
-  // Sent with a hold only when every gift has its name: adding a child while paying still updates the total, and
+  /* Each child's name, asked in "Your details" before Pay: for check-in and Santa, and on the personalised gift
+     when it's ticked (one gift per child, so the gift names are the children's names). */
+  var NAME_MSG_ONE = "Add your child's name.", NAME_MSG_MANY = "Add each child's name.";
+  function childNameList() { return state.childNames.slice(0, state.children).map(function (n) { return String(n || '').trim(); }); }
+  function giftNameList() { return childNameList().slice(0, giftQty()); }
+  // Sent with a hold only when every child has a name: adding a child while paying still updates the total, and
   // Pay asks for the new name (and saves it) before taking the payment.
-  function giftNamesReady() { var n = giftNameList(); return n.length === giftQty() && n.every(Boolean) ? n : undefined; }
-  function renderGiftNames() {
-    var box = $('giftNames'), q = giftQty();
-    box.hidden = !q;
+  function childNamesReady() { var n = childNameList(); return n.length === state.children && n.every(Boolean) ? n : undefined; }
+  function renderChildNames() {
+    var box = $('childNames'), q = state.children;
     if (box.children.length !== q) {
       box.innerHTML = '';
       for (var i = 0; i < q; i++) {
         var f = document.createElement('div'); f.className = 'bk-field';
-        var l = document.createElement('label'); l.htmlFor = 'giftName' + i;
-        l.textContent = q === 1 ? "Child's name for the gift" : 'Child ' + (i + 1) + "'s name for the gift";
+        var l = document.createElement('label'); l.htmlFor = 'childName' + i;
+        l.textContent = q === 1 ? "Child's name" : 'Child ' + (i + 1) + "'s name";
         var inp = document.createElement('input');
-        inp.id = 'giftName' + i; inp.type = 'text'; inp.maxLength = 40; inp.required = true;
-        inp.autocomplete = 'off'; inp.autocapitalize = 'words'; inp.placeholder = 'As it should be on the gift';
-        inp.value = state.giftNames[i] || '';
+        inp.id = 'childName' + i; inp.type = 'text'; inp.maxLength = 40; inp.required = true;
+        inp.autocomplete = 'off'; inp.autocapitalize = 'words'; inp.placeholder = 'First name is fine';
+        inp.value = state.childNames[i] || '';
         (function (idx) {
           inp.addEventListener('input', function (e) {
-            state.giftNames[idx] = e.target.value;
+            state.childNames[idx] = e.target.value;
             e.target.removeAttribute('aria-invalid');
             var msg = $('chooseError').textContent;
-            if ((msg === GIFT_MSG_ONE || msg === GIFT_MSG_MANY) && giftNameList().every(Boolean)) showError($('chooseError'), '');
+            if ((msg === NAME_MSG_ONE || msg === NAME_MSG_MANY) && childNamesReady()) showError($('chooseError'), '');
             persist();
           });
         })(i);
@@ -242,19 +248,24 @@
       }
     }
   }
-  function needGiftNames() {
-    var names = giftNameList();
+  function renderGiftNote() {
+    var q = giftQty();
+    $('giftNote').hidden = !q;
+    $('giftNote').textContent = q === 1 ? "The gift will have your child's name, which you add below." : "Each gift will have the child's name, which you add below.";
+  }
+  function needChildNames() {
+    var names = childNameList();
     var empty = names.indexOf('');
-    if (empty < 0 && names.length === giftQty()) return false;
+    if (empty < 0 && names.length === state.children) return false;
     if (empty < 0) empty = names.length;
-    T.track('booking_error', { step: state.step, reason: 'no_gift_name' });
-    var inp = $('giftName' + empty);
+    T.track('booking_error', { step: state.step, reason: 'no_child_name' });
+    var inp = $('childName' + empty);
     if (inp) { inp.setAttribute('aria-invalid', 'true'); inp.focus(); }
-    showError($('chooseError'), giftQty() === 1 ? GIFT_MSG_ONE : GIFT_MSG_MANY);
+    showError($('chooseError'), state.children === 1 ? NAME_MSG_ONE : NAME_MSG_MANY);
     return true;
   }
-  // What the hold was saved with: the confirmation email and the gift names go from there.
-  function holdKey() { return state.email + '|' + state.phone + '|' + giftNameList().join('\u0001'); }
+  // What the hold was saved with: the confirmation email and the children's names go from there.
+  function holdKey() { return state.email + '|' + state.phone + '|' + childNameList().join('\u0001'); }
   // The same key for what a createHold call actually sends. Gift names go only when every one is filled in, so a hold
   // sent without them never matches holdKey(): Pay saves the names before taking the payment.
   function sentKey(names) { return state.email + '|' + state.phone + '|' + (names ? names.join('\u0001') : '\u0000'); }
@@ -495,11 +506,12 @@
     var seq = ++holdSeq;
     var first = !live();
     if (first) $('toPay').disabled = true;
-    var names = giftNamesReady();
+    var names = childNamesReady();
     var sent = sentKey(names); // taken now: names or contact typed while this is on its way are not in it
     API.call('createHold', {
       slotId: state.slotId, children: state.children, extraParent: state.extraParent, giftQty: giftQty(),
-      email: state.email, phone: state.phone, pay: state.pay || undefined, giftNames: names, ref: REF ? REF.slug : undefined,
+      email: state.email, phone: state.phone, pay: state.pay || undefined, ref: REF ? REF.slug : undefined,
+      childNames: names, giftNames: names && giftQty() ? names.slice(0, giftQty()) : undefined,
       coupon: state.coupon ? state.coupon.code : undefined,
       previousBookingId: state.hold ? state.hold.bookingId : undefined
     }).then(function (res) {
@@ -520,7 +532,7 @@
         if (couponGone) err.setAttribute('data-coupon', '1'); else err.removeAttribute('data-coupon');
         return;
       }
-      res.contact = sent; // what the booking was saved with (the confirmation email and gift names)
+      res.contact = sent; // what the booking was saved with (the confirmation email and the children's names)
       state.hold = res;
       state.holdStale = false;
       state.result = null;
@@ -538,7 +550,7 @@
 
   $('toPay').addEventListener('click', function () {
     if (!state.slotId) { showError($('chooseError'), 'Pick a time first.'); T.track('booking_error', { step: 'choose', reason: 'no_slot' }); return; }
-    if (needGiftNames()) return;
+    if (needChildNames()) return;
     if (needContact()) return;
     if (needConsent()) return;
     showError($('chooseError'), '');
@@ -637,7 +649,7 @@
     if (navigator.clipboard) navigator.clipboard.writeText(state.hold.upi.id).then(done, done); else done();
   });
   $('paid').addEventListener('click', function () {
-    if (needGiftNames()) return; // edited after the QR appeared
+    if (needChildNames()) return; // edited after the QR appeared
     if (needContact()) return;
     if (needConsent()) return;
     if (state.hold.contact !== holdKey()) requestHold(); // save the edited names/contact with the booking (same total)
@@ -732,7 +744,7 @@
     });
   }
   $('payOnline').addEventListener('click', function () {
-    if (needGiftNames()) return;
+    if (needChildNames()) return;
     if (needContact()) return;
     if (needConsent()) return;
     openCheckout();
@@ -976,7 +988,7 @@
   $('bookAnother').addEventListener('click', function () {
     T.track('book_another');
     state.hold = null; state.holdStale = false; state.result = null; state.shot = null; state.slotId = null;
-    state.children = 1; state.extraParent = false; state.giftOn = false; state.giftNames = []; state.coupon = null;
+    state.children = 1; state.extraParent = false; state.giftOn = false; state.childNames = []; state.coupon = null;
     $('detailsForm').reset();
     clearShot();
     go('choose');

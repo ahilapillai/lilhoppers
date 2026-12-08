@@ -1382,20 +1382,18 @@ test("child names: each child's name is saved; the Santa gifts use them; older p
   assert.equal(env.call({ action: 'adminList', passcode: env.props.ADMIN_PASSCODE }).bookings.find((b) => b.bookingId === old.bookingId).giftNames, 'Meera');
 });
 
-test('Slots tab: kids and bookings paid, and places left, as formulas added when the admin page opens', () => {
+test('Slots tab: kids paid and places left, as formulas added when the admin page opens', () => {
   const env = load();
   const sh = env.sheets.Slots.data;
-  assert.equal(sh[0].length, 7, 'a new spreadsheet gets them from setup()');
+  assert.equal(sh[0].length, 6, 'a new spreadsheet gets them from setup()');
   // a Slots tab from before (4 columns) gets them when the admin page opens
   for (let i = 0; i < sh.length; i++) sh[i] = sh[i].slice(0, 4);
   env.call({ action: 'adminList', passcode: env.props.ADMIN_PASSCODE });
-  assert.deepEqual([...sh[0]], ['Slot ID', 'Label', 'Time', 'Capacity', 'Kids booked (paid)', 'Bookings (paid)', 'Places left']);
-  const [kids, bookings, left] = sh[1].slice(4);
+  assert.deepEqual([...sh[0]], ['Slot ID', 'Label', 'Time', 'Capacity', 'Kids booked (paid)', 'Places left']);
+  const [kids, left] = sh[1].slice(4);
   assert.equal(kids, '=IFERROR(SUMIFS(INDEX(Bookings!$A:$BZ,0,MATCH("Children",Bookings!$1:$1,0)),INDEX(Bookings!$A:$BZ,0,MATCH("Slot Time",Bookings!$1:$1,0)),REGEXEXTRACT($C2,"^\\d{1,2}:\\d{2}\\s*[AaPp][Mm]")&"*",INDEX(Bookings!$A:$BZ,0,MATCH("Status",Bookings!$1:$1,0)),"Verified"),0)');
-  assert.match(bookings, /^=IFERROR\(COUNTIFS\(.*"Verified"\),0\)$/);
   assert.equal(left, '=$D2-$E2');
-  assert.equal(sh[3][6], '=$D4-$E4', 'every slot row');
-  // the slot times the formula matches on start with the start time
+  assert.equal(sh[3][5], '=$D4-$E4', 'every slot row');
   sh.slice(1).forEach((r) => assert.match(String(r[2]), /^\d{1,2}:\d{2}\s*[AP]M/));
   // opening the admin page again changes nothing; a slot added later gets its formulas
   const before = JSON.stringify(sh);
@@ -1403,6 +1401,17 @@ test('Slots tab: kids and bookings paid, and places left, as formulas added when
   assert.equal(JSON.stringify(sh), before);
   sh.push(['S4', 'Late slot', '8:00 PM – 9:00 PM', 20]);
   env.call({ action: 'adminList', passcode: env.props.ADMIN_PASSCODE });
-  assert.equal(sh[4][6], '=$D5-$E5');
+  assert.equal(sh[4][5], '=$D5-$E5');
   assert.equal(env.call({ action: 'availability' }).slots.length, 4, 'the booking page still reads the slots');
+});
+
+test('Slots tab: the earlier Bookings (paid) column is removed', () => {
+  const env = load();
+  const sh = env.sheets.Slots.data;
+  sh[0] = ['Slot ID', 'Label', 'Time', 'Capacity', 'Kids booked (paid)', 'Bookings (paid)', 'Places left'];
+  for (let i = 1; i < sh.length; i++) sh[i] = [...sh[i].slice(0, 4), '=old kids', '=old bookings', '=old left'];
+  env.call({ action: 'adminList', passcode: env.props.ADMIN_PASSCODE });
+  assert.deepEqual([...sh[0]], ['Slot ID', 'Label', 'Time', 'Capacity', 'Kids booked (paid)', 'Places left', '']);
+  assert.match(sh[1][4], /^=IFERROR\(SUMIFS\(/);
+  assert.deepEqual([sh[1][5], sh[1][6]], ['=$D2-$E2', '']);
 });

@@ -754,12 +754,12 @@ with sync_playwright() as p:
     sp.goto(BASE + '/book.html'); sp.wait_for_selector('.bk-slot')
     check(sp.locator('.bk-slot').count() == 3 and 'Loading' not in sp.inner_text('#slotList') and len(held) == 1,
           'slots: the three slots show before the backend answers')
-    check([sp.inner_text(f'.bk-slot >> nth={i}').strip() for i in range(3)] == ['2:00 PM', '4:00 PM', '6:00 PM'], 'slots: just the start times, 2:00 PM · 4:00 PM · 6:00 PM')
+    check([sp.inner_text(f'.bk-slot >> nth={i}').strip() for i in range(3)] == ['2:00 PM', '4:00 PM', '5:30 PM'], 'slots: just the start times, 2:00 PM · 4:00 PM · 5:30 PM')
     held.pop().fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=_json.dumps({
         'ok': True, 'prices': None, 'maxChildren': 10, 'holdMinutes': 20,
         'slots': [{'id': 'S1', 'label': 'Slot 1', 'time': '2:00 PM – 3:30 PM', 'soldOut': False},
                   {'id': 'S2', 'label': 'Slot 2', 'time': '4:00 PM – 5:30 PM', 'soldOut': True},
-                  {'id': 'S3', 'label': 'Slot 3', 'time': '6:00 PM – 7:30 PM', 'soldOut': False}]}))
+                  {'id': 'S3', 'label': 'Slot 3', 'time': '5:30 PM – 7:00 PM', 'soldOut': False}]}))
     sp.wait_for_selector('.bk-slot.is-sold', timeout=5000)
     check(sp.locator('.bk-slot.is-sold').count() == 1 and 'sold out' in sp.inner_text('.bk-slot >> nth=1').lower(), 'slots: the answer marks Slot 2 Sold Out')
     # next visit: the saved answer shows Sold Out at once; if the backend can't be reached, the slots stay (no error)

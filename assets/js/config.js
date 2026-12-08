@@ -20,7 +20,7 @@ window.LH_CONFIG = {
   SLOTS: [
     { id: 'S1', label: 'Slot 1', time: '2:00 PM – 3:30 PM' },
     { id: 'S2', label: 'Slot 2', time: '4:00 PM – 5:30 PM' },
-    { id: 'S3', label: 'Slot 3', time: '6:00 PM – 7:30 PM' }
+    { id: 'S3', label: 'Slot 3', time: '5:30 PM – 7:00 PM' }
   ],
   // true while the backend has live Razorpay keys: the page starts without the 1-2-3 steps bar (paying online is
   // one step). If Razorpay can't be used for a booking, the UPI QR route (with its steps) still works.

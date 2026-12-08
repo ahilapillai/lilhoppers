@@ -136,7 +136,6 @@ they took the gift); the admin page and check-in show those instead.
 
 ## Slots tab totals
 
-The Slots tab has three more columns after Capacity: **Kids booked (paid)**, **Bookings (paid)** and **Places left**
-(Capacity − kids paid). They're formulas over the Bookings tab (columns found by header name, slots matched by start
+The Slots tab has two more columns after Capacity: **Kids booked (paid)** and **Places left** (Capacity − kids paid). They're formulas over the Bookings tab (columns found by header name, slots matched by start
 time), so they update by themselves. They're added when the admin page opens (`ensureSlotTotals_` in Code.gs). Parents in
 the middle of paying aren't counted there; the booking page and the admin page do count them.

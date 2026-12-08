@@ -731,6 +731,7 @@ function apiCheckinUndo(p) {
 }
 
 function apiAdminList() {
+  try { ensureSlotTotals_(); } catch (e) { console.warn('Slot totals not added: ' + e); }
   var now = Date.now();
   var slots = readSlots();
   var rows = readBookings();
@@ -1134,6 +1135,36 @@ function readCoupons_() {
   return sh ? parseCoupons_(sh.getDataRange().getValues()) : [];
 }
 
+/*
+ * The Slots tab's own totals, so the Sheet shows how full each slot is: kids and bookings paid, and places left.
+ * They're formulas over the Bookings tab (found by header name; a slot matched by its start time, so "4:00 PM – 5:30 PM"
+ * and a hand-typed "4:00 PM - 5:30 PM" both count), written once when the admin page opens. A slot row added later gets
+ * them the next time. Paid only: a parent in the middle of paying isn't counted here (the booking page does count them).
+ */
+var SLOT_TOTAL_HEADERS = ['Kids booked (paid)', 'Bookings (paid)', 'Places left'];
+
+function ensureSlotTotals_() {
+  var sh = sheet_('Slots');
+  var values = sh.getDataRange().getValues();
+  if (!values.length) return;
+  var first = SLOT_HEADERS.length + 1; // column E, after Slot ID, Label, Time, Capacity
+  if (values[0][first - 1] !== SLOT_TOTAL_HEADERS[0]) {
+    sh.getRange(1, first, 1, SLOT_TOTAL_HEADERS.length).setValues([SLOT_TOTAL_HEADERS]).setFontWeight('bold').setBackground('#F1ECFA');
+  }
+  var col = function (name) { return 'INDEX(Bookings!$A:$BZ,0,MATCH("' + name + '",Bookings!$1:$1,0))'; };
+  for (var i = 1; i < values.length; i++) {
+    var cell = values[i][first - 1];
+    if (!values[i][0] || (cell !== '' && cell !== undefined && cell !== null)) continue;
+    var r = i + 1;
+    var start = 'REGEXEXTRACT($C' + r + ',"^\\d{1,2}:\\d{2}\\s*[AaPp][Mm]")&"*"';
+    sh.getRange(r, first, 1, SLOT_TOTAL_HEADERS.length).setValues([[
+      '=IFERROR(SUMIFS(' + col('Children') + ',' + col('Slot Time') + ',' + start + ',' + col('Status') + ',"Verified"),0)',
+      '=IFERROR(COUNTIFS(' + col('Slot Time') + ',' + start + ',' + col('Status') + ',"Verified"),0)',
+      '=$D' + r + '-$E' + r
+    ]]);
+  }
+}
+
 function readSlots() {
   var values = sheet_('Slots').getDataRange().getValues();
   var out = [];
@@ -1462,6 +1493,7 @@ function setup() {
     slots.setFrozenRows(1);
     slots.getRange(1, 1, 1, SLOT_HEADERS.length).setFontWeight('bold').setBackground('#F1ECFA');
   }
+  ensureSlotTotals_();
   var blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
 

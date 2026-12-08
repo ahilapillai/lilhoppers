@@ -133,3 +133,10 @@ kept with "No, mine is right". School and office addresses are left alone.
 the Child Names column (and Gift Names when the Santa gift is ticked: one gift per child, so the same names) and shown
 in the confirmation email, the admin page and at check-in. Online bookings made before 8 Dec only have Gift Names (when
 they took the gift); the admin page and check-in show those instead.
+
+## Slots tab totals
+
+The Slots tab has three more columns after Capacity: **Kids booked (paid)**, **Bookings (paid)** and **Places left**
+(Capacity − kids paid). They're formulas over the Bookings tab (columns found by header name, slots matched by start
+time), so they update by themselves. They're added when the admin page opens (`ensureSlotTotals_` in Code.gs). Parents in
+the middle of paying aren't counted there; the booking page and the admin page do count them.

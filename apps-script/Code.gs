@@ -254,7 +254,7 @@ function validateSelection(p, slots) {
       return { ok: false, code: 'NO_CHILD_NAME', error: children === 1 ? "Add your child's name." : "Add each child's name." };
     }
   }
-  // The Santa gift is personalised: one child's name per gift (the children's names, or sent on their own by older pages).
+  // One Santa gift per child, kept with the children's names (or the names older pages sent on their own).
   var giftNames = null;
   if (Array.isArray(p.giftNames)) {
     giftNames = p.giftNames.slice(0, giftQty).map(cleanName);

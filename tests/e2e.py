@@ -141,7 +141,7 @@ with sync_playwright() as p:
     page.check('#giftOn'); page.check('#extraParent')
     check(total() == '₹1,436', 'book: 1 child + gift + extra parent = ₹1,436 (got %s)' % total())
     page.click('#kidsPlus'); page.click('#kidsPlus')
-    check(page.locator('#giftQty').count() == 0 and page.locator('#childNames input').count() == 3 and page.is_visible('#giftNote'), 'book: the gift is per child (no "How many gifts?"): 3 kids, 3 name fields, the gift uses them')
+    check(page.locator('#giftQty').count() == 0 and page.locator('#childNames input').count() == 3 and page.locator('#giftNote').count() == 0, 'book: the gift is per child (no "How many gifts?"): 3 kids, 3 name fields, no note about names on the gift')
     check(total() == '₹3,532', 'book: 3 kids + 3 gifts + extra parent = ₹3,532 (got %s)' % total())
     check(page.inner_text('#kidsDeal') == 'LILHOP2 applied: ₹799 per child · 5+ kids for ₹749 each', 'book: deal line under the stepper (%s)' % page.inner_text('#kidsDeal'))
     deal_line = page.locator('#chooseLines .bk-line-deal')
@@ -500,17 +500,19 @@ with sync_playwright() as p:
     # Child names: asked in "Your details" for every child before Pay; the Santa gifts use them
     gp = rc.new_page(); gp.goto(BASE + '/book.html?pay=razorpay'); gp.wait_for_selector('.bk-slot')
     gp.click('.bk-slot >> nth=1'); gp.fill('#email', 'gift@example.com'); gp.fill('#phone', '9845033333')
-    check(gp.locator('#childNames input').count() == 1 and gp.inner_text('#childNames label') == "Child's name" and 'Your details' in gp.inner_text('.bk-contact legend') and gp.locator('#giftNote').is_hidden(),
+    check(gp.locator('#childNames input').count() == 1 and gp.inner_text('#childNames label') == "Child's name" and 'Your details' in gp.inner_text('.bk-contact legend'),
           'child names: "Your details" asks "Child\'s name" (no gift needed)')
     gp.check('#giftOn')
-    check(gp.inner_text('#giftNote') == "The gift will have your child's name, which you add below." and gp.locator('#childNames input').count() == 1, 'child names: the gift uses the name from below (no second name field)')
+    gift_txt = gp.inner_text('.bk-addon:has(#giftOn)')
+    check('Book a gift from Santa' in gift_txt and 'Santa hands your child a gift' in gift_txt and 'name' not in gift_txt.lower() and gp.locator('#childNames input').count() == 1,
+          'child names: "Book a gift from Santa" / "Santa hands your child a gift", nothing about names, no second name field')
     gp.click('#toPay'); gp.wait_for_timeout(400)
     check(gp.inner_text('#chooseError') == "Add your child's name." and gp.get_attribute('#childName0', 'aria-invalid') == 'true'
           and gp.evaluate("document.activeElement.id") == 'childName0' and gp.locator('#payPanel').is_hidden(), 'child names: Pay without the name stops with "Add your child\'s name." and focuses the field')
     gp.click('#kidsPlus'); gp.click('#kidsPlus')
     check(gp.locator('#childNames input').count() == 3 and "Child 3's name" in gp.inner_text('#childNames'), 'child names: 3 kids, 3 name fields')
     gp.click('#kidsMinus')
-    check(gp.locator('#childNames input').count() == 2 and 'Each gift' in gp.inner_text('#giftNote'), 'child names: 2 kids, 2 name fields')
+    check(gp.locator('#childNames input').count() == 2, 'child names: 2 kids, 2 name fields')
     gp.fill('#childName0', 'Kavi')
     gp.click('#toPay'); gp.wait_for_timeout(300)
     check(gp.inner_text('#chooseError') == "Add each child's name." and gp.evaluate("document.activeElement.id") == 'childName1', 'child names: the second empty name is pointed out')

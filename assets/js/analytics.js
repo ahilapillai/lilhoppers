@@ -108,7 +108,7 @@
     var list = [{ item_id: 'ticket', item_name: 'Christmas Carnival ticket (1 kid + 1 parent)', price: a.childPrice, quantity: a.children }];
     if (a.couponCode) list[0].coupon = a.couponCode;
     if (a.extraParent) list.push({ item_id: 'extra_parent', item_name: 'Extra parent', price: a.extraParentCharge, quantity: 1 });
-    if (a.giftQty) list.push({ item_id: 'santa_gift', item_name: 'Personalised gift from Santa', price: a.giftSubtotal / a.giftQty, quantity: a.giftQty });
+    if (a.giftQty) list.push({ item_id: 'santa_gift', item_name: 'Gift from Santa', price: a.giftSubtotal / a.giftQty, quantity: a.giftQty });
     if (a.bookingFee) list.push({ item_id: 'booking_fee', item_name: 'Booking & support fee', price: a.bookingFee, quantity: 1 });
     return list;
   }

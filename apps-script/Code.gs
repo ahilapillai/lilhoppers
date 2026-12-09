@@ -1429,7 +1429,7 @@ function bookingTable_(b, verified) {
   ];
   if (b.childNames) rows.splice(2, 0, ['Children', escapeHtml_(b.childNames)]); // not known yet if verified before the details
   if (a.extraParent) rows.push(['Extra parent', rupees(a.extraParentCharge)]);
-  if (a.giftQty) rows.push(['Personalised gift from Santa (' + a.giftQty + ' × ' + rupees(CONFIG.PRICES.SANTA_GIFT) + ')' + (b.giftNames ? '<br><span style="color:#5E5470">For ' + escapeHtml_(b.giftNames) + '</span>' : ''), rupees(a.giftSubtotal)]);
+  if (a.giftQty) rows.push(['Gift from Santa (' + a.giftQty + ' × ' + rupees(CONFIG.PRICES.SANTA_GIFT) + ')' + (b.giftNames ? '<br><span style="color:#5E5470">For ' + escapeHtml_(b.giftNames) + '</span>' : ''), rupees(a.giftSubtotal)]);
   if (a.bookingFee) rows.push(['Booking &amp; support fee', rupees(a.bookingFee)]);
   if (a.discount) rows.push(['<span style="color:#1D6B3A">Code ' + escapeHtml_(a.couponCode || 'group discount') + ' applied (' + rupees(a.childPrice) + ' per child)</span>', '<span style="color:#1D6B3A">−' + rupees(a.discount) + '</span>']);
   rows.push(['<strong>Total</strong>', '<strong>' + rupees(a.total) + '</strong>']);

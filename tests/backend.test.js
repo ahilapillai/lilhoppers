@@ -1109,7 +1109,7 @@ test('gift names: in the confirmation email, the alert and at the door', () => {
   const env = withKeys(LIVE_KEYS);
   const hold = env.call({ action: 'createHold', slotId: 'S1', children: 1, giftQty: 1, giftNames: ['Kavi'] });
   env.call({ action: 'verifyPayment', bookingId: hold.bookingId, ...paidCheckout(env, hold) });
-  assert.match(env.mails[0].htmlBody, /Personalised gift from Santa \(1 × ₹299\)<br><span[^>]*>For Kavi<\/span>/);
+  assert.match(env.mails[0].htmlBody, /Gift from Santa \(1 × ₹299\)<br><span[^>]*>For Kavi<\/span>/);
   assert.match(env.alerts[0].htmlBody, /1 Santa gift \(for Kavi\)/);
   const door = env.call({ action: 'checkinLookup', bookingId: hold.bookingId, passcode: env.props.VOLUNTEER_PASSCODE });
   assert.equal(door.pass.giftNames, 'Kavi');

@@ -211,12 +211,11 @@
     $('giftOn').checked = state.giftOn;
     $('photoOk').checked = !!state.photoOk;
     renderChildNames();
-    renderGiftNote();
     renderSummary();
   }
 
-  /* Each child's name, asked in "Your details" before Pay: for check-in and Santa, and on the personalised gift
-     when it's ticked (one gift per child, so the gift names are the children's names). */
+  /* Each child's name, asked in "Your details" before Pay: for check-in and for Santa (one gift per child, so the
+     Gift Names column gets the same names when the gift is ticked). */
   var NAME_MSG_ONE = "Add your child's name.", NAME_MSG_MANY = "Add each child's name.";
   function childNameList() { return state.childNames.slice(0, state.children).map(function (n) { return String(n || '').trim(); }); }
   function giftNameList() { return childNameList().slice(0, giftQty()); }
@@ -247,11 +246,6 @@
         f.appendChild(l); f.appendChild(inp); box.appendChild(f);
       }
     }
-  }
-  function renderGiftNote() {
-    var q = giftQty();
-    $('giftNote').hidden = !q;
-    $('giftNote').textContent = q === 1 ? "The gift will have your child's name, which you add below." : "Each gift will have the child's name, which you add below.";
   }
   function needChildNames() {
     var names = childNameList();

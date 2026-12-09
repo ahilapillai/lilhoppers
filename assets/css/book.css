@@ -340,5 +340,3 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 /* Children's names in "Your details" (asked before Pay; also used on the Santa gifts) */
 .bk-child-names{display:flex;flex-direction:column;gap:14px}
 .bk-child-names:empty{display:none}
-.bk-gift-note{margin:8px 0 0 36px;font-size:13px;line-height:1.4;color:#D2C8E6}
-.bk-gift-note[hidden]{display:none}

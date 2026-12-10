@@ -5,6 +5,7 @@
   var API = window.LH_API;
   var $ = function (id) { return document.getElementById(id); };
   // A partner's page (lilhoppers.co/bhuvya) keeps its own booking-in-progress, so her price never carries over to book.html.
+  var SLOT_CODE = 'SLOTDEAL'; // the slot discount's code in the amounts; shown as "Slot discount"
   var KEY = 'lh_booking_v1' + (window.LH_REF ? '_' + window.LH_REF.slug : '');
   var STEPS = ['choose', 'details', 'done', 'paid']; // 'paid': paid online, the end (the steps bar isn't shown)
   // Analytics (assets/js/analytics.js): booking steps as GA4 events, and markers in session recordings.
@@ -53,10 +54,17 @@
   var REF = window.LH_REF;
   if (REF) T.tag('ref', REF.slug);
   var PARTNER_CODES = Object.keys(cfg.PARTNERS || {}).map(function (k) { return cfg.PARTNERS[k].code; });
+  function slotDealPrice(id) { var v = Number(id && state.slotDeals && state.slotDeals[id]); return v > 0 ? v : 0; }
   function priceList() {
     var p = state.prices || cfg.PRICES;
     var has = (p.GROUP_DEALS || []).some(function (d) { return REF && d.code === REF.code; });
     p = REF && !has ? REF.prices(p) : p;
+    // The slot discount for the chosen slot (2:00 PM, 5:30 PM) joins the deals, after a coupon.
+    var sd = slotDealPrice(state.slotId);
+    if (sd) {
+      p = JSON.parse(JSON.stringify(p));
+      p.GROUP_DEALS = [{ code: SLOT_CODE, minChildren: 1, childPrice: sd }].concat(p.GROUP_DEALS || []);
+    }
     // A coupon code's price joins the deals too (first, so it wins a tie); the lowest price that applies wins.
     if (state.coupon) {
       p = JSON.parse(JSON.stringify(p));
@@ -75,7 +83,7 @@
     if (a.bookingFee) rows.push(['Booking & support fee', P.rupees(a.bookingFee)]);
     // Group deal, applied automatically: shown last, just above the total.
     var isCoupon = state.coupon && a.couponCode === state.coupon.code;
-    if (a.discount) rows.push([isCoupon ? 'Coupon ' + a.couponCode : 'Code ' + a.couponCode + ' auto-applied', '−' + P.rupees(a.discount), 'bk-line-deal']);
+    if (a.discount) rows.push([isCoupon ? 'Coupon ' + a.couponCode : a.couponCode === SLOT_CODE ? 'Slot discount' : 'Code ' + a.couponCode + ' auto-applied', '−' + P.rupees(a.discount), 'bk-line-deal']);
     dl.innerHTML = '';
     rows.forEach(function (r) {
       var d = document.createElement('div');
@@ -140,6 +148,9 @@
   }
   var cached = cachedSlots();
   state.slots = cached ? cached.slots : (cfg.SLOTS || []).map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: false }; });
+  // Slot discount ({ S1: 699, S3: 699 }): only as the backend says (or said last visit), so the page never shows a
+  // price the backend won't charge.
+  state.slotDeals = (cached && cached.slotDeals) || {};
   if (cached && cached.prices) {
     // Saved prices never carry a partner's price over to a visit without their link.
     state.prices = JSON.parse(JSON.stringify(cached.prices));
@@ -159,7 +170,8 @@
       }
       state.slots = res.slots;
       if (res.prices) state.prices = res.prices;
-      try { localStorage.setItem(SLOT_CACHE, JSON.stringify({ at: Date.now(), slots: res.slots, prices: res.prices })); } catch (e) { /* no storage */ }
+      state.slotDeals = res.slotDeals || {};
+      try { localStorage.setItem(SLOT_CACHE, JSON.stringify({ at: Date.now(), slots: res.slots, prices: res.prices, slotDeals: state.slotDeals })); } catch (e) { /* no storage */ }
       var sel = slotById(state.slotId);
       if (sel && sel.soldOut && !mySlot(sel.id)) state.slotId = null;
       renderChoose();
@@ -188,8 +200,10 @@
       });
       // Just the start time on the button ("2:00 PM"); the full slot is in its label for screen readers and in the summary.
       var time = document.createElement('span'); time.className = 'bk-slot-time'; time.textContent = String(s.time).split(' – ')[0];
-      input.setAttribute('aria-label', s.label + ', ' + s.time);
+      var deal = !sold && slotDealPrice(s.id);
+      input.setAttribute('aria-label', s.label + ', ' + s.time + (deal ? ', slot discount ' + P.rupees(deal) + ' per child' : ''));
       label.appendChild(input); label.appendChild(time);
+      if (deal) { var tag = document.createElement('span'); tag.className = 'bk-slot-deal'; tag.textContent = P.rupees(deal); label.appendChild(tag); }
       if (sold) {
         var badge = document.createElement('span'); badge.className = 'bk-slot-badge'; badge.textContent = 'Sold Out';
         label.appendChild(badge);
@@ -273,7 +287,8 @@
     var now = P.groupDeal(prices, n);
     var next = deals.filter(function (d) { return d.minChildren > n && (!now || d.childPrice < now.childPrice); })[0];
     var parts = [];
-    if (now) parts.push('<strong>' + esc(now.code) + '</strong> applied: ' + P.rupees(now.childPrice) + ' per child');
+    if (now) parts.push(now.code === SLOT_CODE ? '<strong>Slot discount</strong>: ' + P.rupees(now.childPrice) + ' per child'
+      : '<strong>' + esc(now.code) + '</strong> applied: ' + P.rupees(now.childPrice) + ' per child');
     if (next) parts.push((now ? '' : 'Book ') + next.minChildren + '+ kids for ' + P.rupees(next.childPrice) + ' each' + (now ? '' : ' (' + esc(next.code) + ')'));
     box.innerHTML = parts.join(' · ');
     box.classList.toggle('is-on', !!now);
@@ -315,7 +330,7 @@
       ? '✓ <strong>' + esc(c.code) + '</strong> applied'
       : state.children < min // e.g. MOMHOP: ₹699 each from 7 kids
         ? '<strong>' + esc(c.code) + '</strong>: ' + P.rupees(c.childPrice) + ' each when you book ' + min + '+ kids'
-        : '<strong>' + esc(c.code) + '</strong> not needed: ' + esc(a.couponCode) + ' is lower';
+        : '<strong>' + esc(c.code) + '</strong> not needed: ' + (a.couponCode === SLOT_CODE ? 'the slot discount is lower' : esc(a.couponCode) + ' is lower');
   }
   function applyCoupon(code) {
     code = String(code || '').trim();
@@ -346,7 +361,7 @@
   function changed(slotOnly) {
     if (locked()) return;
     persist();
-    if (slotOnly) renderSummary(); else renderChoose();
+    if (slotOnly) { renderDeal(state.children); renderSummary(); } else renderChoose(); // the slot can change the price (slot discount)
     if (live()) scheduleRehold();
   }
 

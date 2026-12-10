@@ -263,7 +263,9 @@
   function breakdown(b) {
     var each = Number(b.children) ? Number(b.ticketSubtotal) / Number(b.children) : data.prices.CHILD_TICKET;
     var pa = b.ref && (cfg.PARTNERS || {})[String(b.ref).toLowerCase()];
-    var deal = b.coupon ? { code: b.coupon } : pa && pa.childPrice === each ? pa : (data.prices.GROUP_DEALS || []).filter(function (d) { return d.childPrice === each; })[0];
+    var deal = b.coupon ? { code: b.coupon } : pa && pa.childPrice === each ? pa
+      : data.slotDeals && data.slotDeals[b.slotId] === each ? { code: 'Slot discount' }
+      : (data.prices.GROUP_DEALS || []).filter(function (d) { return d.childPrice === each; })[0];
     var rows = '<dt>Tickets ' + b.children + ' × ' + P.rupees(each) + (deal ? ' (' + esc(deal.code) + ')' : '') + '</dt><dd>' + money(b.ticketSubtotal) + '</dd>' +
       '<dt>Extra parent</dt><dd>' + (b.extraParent === 'Yes' ? money(b.extraParentCharge) : '—') + '</dd>' +
       '<dt>Santa gift × ' + (Number(b.giftQty) || 0) + (b.giftNames ? ' (for ' + esc(b.giftNames) + ')' : '') + '</dt><dd>' + money(b.giftSubtotal) + '</dd>';

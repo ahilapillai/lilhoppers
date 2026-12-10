@@ -1421,7 +1421,7 @@ test('Slots tab: the earlier Bookings (paid) column is removed', () => {
 
 test('slot discount: 2:00 PM and 5:30 PM cost ₹699 per child ("Slot discount"); the lowest price that applies still wins', () => {
   const env = load();
-  assert.deepEqual({ ...env.ctx.SHIPPED_SLOT_DEALS }, { S1: 699, S3: 699 }, 'what goes live');
+  assert.deepEqual({ ...env.ctx.SHIPPED_SLOT_DEALS }, {}, 'off for now (being rethought)');
   env.ctx.CONFIG.SLOT_DEALS = { S1: 699, S3: 699 };
   const av = env.call({ action: 'availability' });
   assert.deepEqual(av.slotDeals, { S1: 699, S3: 699 });

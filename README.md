@@ -142,7 +142,7 @@ the middle of paying aren't counted there; the booking page and the admin page d
 
 ## Slot discount
 
-2:00 PM and 5:30 PM tickets cost ₹699 per child (`SLOT_DEALS` in apps-script/Code.gs; `{}` switches it off). The slot
+**Off for now.** When on, 2:00 PM and 5:30 PM tickets cost ₹699 per child (`SLOT_DEALS: { S1: 699, S3: 699 }` in apps-script/Code.gs; `{}` switches it off). The slot
 buttons show "₹699", and choosing one shows "Slot discount: ₹699 per child" and "Slot discount −₹200" in the summary;
 emails say "Slot discount (₹699 per child)". It's one of the deals, so the lowest price wins: it beats LILHOP2/LILHOP5,
 Bhuvya's link and the ₹799 codes; a cheaper code (SCHOOLHOP, BACHPANHOP) still wins, and a ₹699 code wins the tie.

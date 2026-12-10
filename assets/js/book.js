@@ -326,6 +326,7 @@
   // The code goes with the hold, and the backend checks it again when they tap Pay. book.html?coupon=CODE applies it.
   var couponOpen = false;
   function couponError(msg) { showError($('couponError'), msg); $('couponInput').setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+  function nb(t) { return esc(t).replace(/ /g, '&nbsp;'); } // keeps "4:00 PM" on one line
   function renderCoupon() {
     var c = state.coupon, lock = locked();
     $('couponOpen').hidden = !!c || lock || couponOpen;
@@ -336,11 +337,16 @@
     if (!c) return;
     var a = localAmounts();
     var used = a.couponCode === c.code;
-    $('couponOn').classList.toggle('is-idle', !used);
     var min = c.minKids || 1;
+    var fits = couponFitsSlot(state.slotId), wrongSlot = !used && !fits && !!state.slotId;
+    $('couponOn').classList.toggle('is-idle', !used && !wrongSlot);
+    $('couponOn').classList.toggle('is-bad', wrongSlot);
     $('couponOnText').innerHTML = used
       ? '✓ <strong>' + esc(c.code) + '</strong> applied'
-      : !couponFitsSlot(state.slotId) // e.g. LILHOP: ₹699 each at 2:00 PM and 5:30 PM
+      : wrongSlot // in red: LILHOP is not valid for the 4:00 PM slot. Use it at 2:00 PM or 5:30 PM.
+        ? '<strong>' + esc(c.code) + '</strong> is not valid for the ' + nb(slotStarts([state.slotId])[0] || 'chosen') + ' slot.'
+          + (slotStarts(c.slots).length ? ' Use it at ' + slotStarts(c.slots).map(nb).join(' or ') + '.' : '')
+      : !fits // before a slot is picked: LILHOP: ₹699 each at 2:00 PM and 5:30 PM
         ? '<strong>' + esc(c.code) + '</strong>: ' + P.rupees(c.childPrice) + ' each at ' + esc(slotStarts(c.slots).join(' and ') || 'some slots')
       : state.children < min // e.g. MOMHOP: ₹699 each from 7 kids
         ? '<strong>' + esc(c.code) + '</strong>: ' + P.rupees(c.childPrice) + ' each when you book ' + min + '+ kids'

@@ -323,6 +323,8 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-coupon-on{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:14px;font-weight:700;color:#8FE3AD}
 .bk-coupon-on strong{letter-spacing:.04em}
 .bk-coupon-on.is-idle{color:#D2C8E6}
+.bk-coupon-on.is-bad{padding:10px 12px;border-radius:12px;background:#D13438;color:#fff;line-height:1.4}
+.bk-coupon-on.is-bad .bk-link{color:#fff}
 .bk-coupon-on .bk-link{font-size:14px;color:#D2C8E6}
 .bk-coupon-error{margin:0;font-size:14px;font-weight:700;line-height:1.4;color:#FFB4A8}
 

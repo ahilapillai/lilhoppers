@@ -340,3 +340,6 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 /* Children's names in "Your details" (asked before Pay; also used on the Santa gifts) */
 .bk-child-names{display:flex;flex-direction:column;gap:14px}
 .bk-child-names:empty{display:none}
+
+/* Slot discount: "₹699" under the time on 2:00 PM and 5:30 PM */
+.bk-slot-deal{font-size:12px;font-weight:800;line-height:1;color:#FCD419;letter-spacing:.02em}

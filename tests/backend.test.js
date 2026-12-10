@@ -131,6 +131,9 @@ function load() {
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8'), ctx);
+  // The slot discount is off in tests unless a test turns it on (most tests' prices assume normal prices).
+  ctx.SHIPPED_SLOT_DEALS = ctx.CONFIG.SLOT_DEALS;
+  ctx.CONFIG.SLOT_DEALS = {};
   ctx.setup();
   // The booking page sends email and phone with every hold; tests that leave the keys out get them filled in.
   // (Pass email: undefined to send a hold without contact, like a page loaded before that change.)
@@ -1414,4 +1417,43 @@ test('Slots tab: the earlier Bookings (paid) column is removed', () => {
   assert.deepEqual([...sh[0]], ['Slot ID', 'Label', 'Time', 'Capacity', 'Kids booked (paid)', 'Places left', '']);
   assert.match(sh[1][4], /^=IFERROR\(SUMIFS\(/);
   assert.deepEqual([sh[1][5], sh[1][6]], ['=$D2-$E2', '']);
+});
+
+test('slot discount: 2:00 PM and 5:30 PM cost ₹699 per child ("Slot discount"); the lowest price that applies still wins', () => {
+  const env = load();
+  assert.deepEqual({ ...env.ctx.SHIPPED_SLOT_DEALS }, { S1: 699, S3: 699 }, 'what goes live');
+  env.ctx.CONFIG.SLOT_DEALS = { S1: 699, S3: 699 };
+  const av = env.call({ action: 'availability' });
+  assert.deepEqual(av.slotDeals, { S1: 699, S3: 699 });
+  const hold = (slotId, n, extra, i) => env.call({ action: 'createHold', slotId, children: n, email: 's' + i + '@example.com', phone: '98450' + String(50000 + i), ...extra });
+  const two = hold('S1', 1, {}, 1);
+  assert.deepEqual([two.amounts.childPrice, two.amounts.couponCode, two.amounts.discount, two.amounts.total], [699, 'SLOTDEAL', 200, 738]);
+  assert.equal(hold('S2', 1, {}, 2).amounts.total, 938, '4:00 PM: normal price');
+  const half5 = hold('S3', 2, { extraParent: true, giftQty: 2 }, 3);
+  assert.equal(half5.amounts.total, 2 * 699 + 199 + 2 * 299 + 39, '5:30 PM, 2 kids: ₹699 beats LILHOP2; add-ons as usual');
+  assert.equal(hold('S3', 6, {}, 4).amounts.couponCode, 'SLOTDEAL', 'beats LILHOP5 too');
+  assert.equal(hold('S2', 6, {}, 5).amounts.couponCode, 'LILHOP5');
+  // coupons: a ₹799 code isn't needed at 2:00 PM; a cheaper one wins; a ₹699 one wins the tie (and counts as used)
+  for (const [code, price] of [['TANHOP', 799], ['SCHOOLHOP', 399], ['LILHOP', 699]]) env.call({ action: 'adminGenerateCoupons', passcode: env.props.ADMIN_PASSCODE, code, childPrice: price, usesAllowed: '' });
+  const tan = hold('S1', 1, { coupon: 'TANHOP' }, 6);
+  assert.deepEqual([tan.amounts.couponCode, tan.amounts.total, tan.coupon.applied], ['SLOTDEAL', 738, false]);
+  assert.equal(hold('S1', 1, { coupon: 'SCHOOLHOP' }, 7).amounts.total, 399 + 39);
+  const lil = hold('S3', 1, { coupon: 'LILHOP' }, 8);
+  assert.deepEqual([lil.amounts.couponCode, lil.coupon.applied], ['LILHOP', true]);
+  assert.equal(bookingRow(env, lil.bookingId)['Coupon'], 'LILHOP');
+  // Bhuvya's link: the slot discount is lower than her ₹799
+  assert.equal(hold('S1', 1, { ref: 'bhuvya' }, 9).amounts.total, 738);
+  // paid: the confirmation says "Slot discount", the alert's total too
+  const env2 = withKeys(LIVE_KEYS);
+  env2.ctx.CONFIG.SLOT_DEALS = { S1: 699, S3: 699 };
+  const h = env2.call({ action: 'createHold', slotId: 'S1', children: 1 });
+  assert.equal(env2.rzp.orders[h.razorpay.orderId].amount, 73800);
+  env2.call({ action: 'verifyPayment', bookingId: h.bookingId, ...paidCheckout(env2, h) });
+  assert.match(env2.mails[0].htmlBody, /Slot discount \(₹699 per child\)/);
+  assert.match(env2.alerts[0].htmlBody, /₹738<\/strong> \(Slot discount\)/);
+  assert.equal(env2.call({ action: 'adminList', passcode: env2.props.ADMIN_PASSCODE }).slotDeals.S3, 699);
+  // switched off: normal prices
+  env.ctx.CONFIG.SLOT_DEALS = {};
+  assert.equal(hold('S1', 1, {}, 10).amounts.total, 938);
+  assert.deepEqual({ ...env.call({ action: 'availability' }).slotDeals }, {});
 });

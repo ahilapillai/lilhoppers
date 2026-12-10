@@ -139,3 +139,11 @@ they took the gift); the admin page and check-in show those instead.
 The Slots tab has two more columns after Capacity: **Kids booked (paid)** and **Places left** (Capacity − kids paid). They're formulas over the Bookings tab (columns found by header name, slots matched by start
 time), so they update by themselves. They're added when the admin page opens (`ensureSlotTotals_` in Code.gs). Parents in
 the middle of paying aren't counted there; the booking page and the admin page do count them.
+
+## Slot discount
+
+2:00 PM and 5:30 PM tickets cost ₹699 per child (`SLOT_DEALS` in apps-script/Code.gs; `{}` switches it off). The slot
+buttons show "₹699", and choosing one shows "Slot discount: ₹699 per child" and "Slot discount −₹200" in the summary;
+emails say "Slot discount (₹699 per child)". It's one of the deals, so the lowest price wins: it beats LILHOP2/LILHOP5,
+Bhuvya's link and the ₹799 codes; a cheaper code (SCHOOLHOP, BACHPANHOP) still wins, and a ₹699 code wins the tie.
+The booking page only shows it when the backend offers it (`slotDeals` in the availability answer).

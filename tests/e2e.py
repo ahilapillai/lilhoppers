@@ -18,6 +18,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         if self.path.split('?')[0] == '/assets/js/config.js':
             src = open(os.path.join(ROOT, 'assets', 'js', 'config.js'), encoding='utf-8').read()
             # The analytics tests switch on test IDs with a cookie (the scripts themselves can't load offline).
+            if 'lh_slotdeals_test=1' not in (self.headers.get('Cookie') or ''):
+                src = re.sub(r"SLOT_DEALS:\s*\{[^}]*\}", "SLOT_DEALS: {}", src)
             if 'lh_analytics_test=1' in (self.headers.get('Cookie') or ''):
                 src = re.sub(r"ANALYTICS:\s*\{[^}]*\}", "ANALYTICS: { GA4_ID: 'G-TEST123', CLARITY_ID: 'clartest1', HOTJAR_ID: '', CONTENTSQUARE_ID: '', META_PIXEL_ID: '123456789012345' }", src)
             else:
@@ -743,6 +745,46 @@ with sync_playwright() as p:
             dp.locator('.bk-card-groups').screenshot(path=f'{OUT}/coupons-book-desktop.png')
     check(not cerr, 'coupons: no script errors ' + str(cerr[:2]))
     cc.close()
+
+    # ---------- slot discount: 2:00 PM and 5:30 PM at ₹699 per child ("Slot discount") ----------
+    for vp in ({'width': 390, 'height': 844}, {'width': 1280, 'height': 900}):
+        mob = vp['width'] < 500
+        dc = rb.new_context(viewport=vp, device_scale_factor=2 if mob else 1, is_mobile=mob, has_touch=mob)
+        dc.add_cookies([{'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])
+        dp = dc.new_page(); derr = []; dp.on('pageerror', lambda e: derr.append(str(e)))
+        dp.goto(BASE + '/book.html?pay=razorpay'); dp.wait_for_selector('.bk-slot-deal')
+        tags = [dp.inner_text('.bk-slot >> nth=%d' % i) for i in range(3)]
+        check('₹699' in tags[0] and '₹699' not in tags[1] and '₹699' in tags[2], 'slot discount (%dpx): "₹699" under 2:00 PM and 5:30 PM, not 4:00 PM (%s)' % (vp['width'], tags))
+        if mob: dp.locator('.bk-card').first.screenshot(path=f'{OUT}/slot-discount-mobile.png')
+        dp.click('.bk-slot >> nth=0'); dp.wait_for_timeout(150)
+        check(dp.evaluate("document.getElementById('sumPeek').textContent") == '₹738' and dp.inner_text('#kidsDeal') == 'Slot discount: ₹699 per child', 'slot discount (%dpx): 2:00 PM, 1 kid = ₹699 + ₹39 = ₹738, "Slot discount: ₹699 per child" (%s)' % (vp['width'], dp.inner_text('#kidsDeal')))
+        if mob: dp.click('#sumToggle')
+        check('Slot discount' in dp.inner_text('#chooseLines') and '−₹200' in dp.inner_text('#chooseLines'), 'slot discount (%dpx): the summary shows "Slot discount −₹200"' % vp['width'])
+        dp.click('.bk-slot >> nth=1'); dp.wait_for_timeout(150)
+        check(dp.evaluate("document.getElementById('sumPeek').textContent") == '₹938' and 'Slot discount' not in dp.inner_text('#chooseLines'), 'slot discount (%dpx): 4:00 PM stays ₹938' % vp['width'])
+        dp.click('.bk-slot >> nth=2'); dp.click('#kidsPlus'); dp.wait_for_timeout(150)
+        check(dp.evaluate("document.getElementById('sumPeek').textContent") == '₹1,437', 'slot discount (%dpx): 5:30 PM, 2 kids = 2 × ₹699 + ₹39 (beats LILHOP2)' % vp['width'])
+        if not mob:
+            # a ₹799 coupon isn't needed at a discounted slot
+            ad = dc.new_page(); ad.goto(BASE + '/admin.html'); ad.fill('#passcode', 'demo'); ad.click('#login button'); ad.wait_for_selector('#dash:not([hidden])')
+            ad.fill('#cNames', 'Tan'); ad.fill('#cSuffix', 'HOP'); ad.click('#cGo'); ad.wait_for_selector('#newCodes:not([hidden])')
+            dp.click('#couponOpen'); dp.fill('#couponInput', 'tanhop'); dp.click('#couponApply'); dp.wait_for_selector('#couponOn:not([hidden])')
+            check(dp.inner_text('#couponOnText') == 'TANHOP not needed: the slot discount is lower' and dp.evaluate("document.getElementById('sumPeek').textContent") == '₹1,437', 'slot discount: TANHOP at 5:30 PM: "not needed: the slot discount is lower" (%s)' % dp.inner_text('#couponOnText'))
+            dp.click('.bk-slot >> nth=1'); dp.wait_for_timeout(150)
+            check(dp.inner_text('#couponOnText') == '✓ TANHOP applied' and dp.evaluate("document.getElementById('sumPeek').textContent") == '₹1,637', 'slot discount: at 4:00 PM the coupon applies again (₹799 × 2 + ₹39)')
+            dp.click('#couponRemove'); dp.click('.bk-slot >> nth=2'); dp.wait_for_timeout(100)
+            dp.evaluate("window.LH_DEMO_PAY = 'pay'"); dp.fill('#childName0', 'Ira'); dp.fill('#childName1', 'Kabir'); dp.fill('#email', 'slotdeal@example.com'); dp.fill('#phone', '9845099999')
+            dp.click('#toPay'); dp.wait_for_selector('#step-paid:not([hidden])', timeout=8000)
+            sb = dp.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.email === 'slotdeal@example.com').pop()")
+            check(sb['expectedTotal'] == 1437 and sb['slotId'] == 'S3' and dp.evaluate('window.LH_DEMO_LAST_CHECKOUT.amount') == 143700 and '₹1,437' in dp.inner_text('#step-paid'),
+                  'slot discount: paid ₹1,437 at 5:30 PM (Razorpay asked for ₹1,437)')
+        check(not derr, 'slot discount (%dpx): no script errors %s' % (vp['width'], derr[:2]))
+        dc.close()
+    # without the backend saying so (an older backend), no slot discount is shown
+    nc = rb.new_context(viewport={'width': 390, 'height': 844}); np_ = nc.new_page()
+    np_.goto(BASE + '/book.html'); np_.wait_for_selector('.bk-slot'); np_.click('.bk-slot >> nth=0'); np_.wait_for_timeout(150)
+    check(np_.locator('.bk-slot-deal').count() == 0 and np_.inner_text('#sumPeek') == '₹938', 'slot discount: off when the backend doesn\'t offer it (₹938, no tags)')
+    nc.close()
 
     # ---------- slots show straight away; the backend's answer (seconds later) fills in "Sold Out" ----------
     import json as _json

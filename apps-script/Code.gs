@@ -37,6 +37,10 @@ var CONFIG = {
   PARTNERS: {
     bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
   },
+  // Slot discount: these slots' tickets cost this much per child, to fill the quieter slots (shown as "Slot discount").
+  // It joins the deals, so the lowest price that applies still wins (a ₹399 coupon beats it; LILHOP2/5 don't).
+  // {} switches it off. Keep in step with SLOT_DEALS in assets/js/config.js (used by the demo there).
+  SLOT_DEALS: { S1: 699, S3: 699 },
   SCREENSHOT_FOLDER: 'Lil Hoppers – Payment screenshots',
   // The booking page reads each payment screenshot and only accepts it if it shows one of these names
   // (or the UPI ID), today's date and a time within this many minutes of upload. See assets/js/shotcheck.js.
@@ -82,10 +86,30 @@ function partner_(ref) {
   return p ? { slug: key, name: p.name, code: p.code, childPrice: p.childPrice } : null;
 }
 
-/** The deals that apply: a coupon's price, a partner's price and the group deals (earlier ones win a tie). */
-function dealsFor_(partner, coupon) {
+var SLOT_DEAL_CODE = 'SLOTDEAL'; // shown as "Slot discount"
+
+/** The slot discount for a slot ({code, minChildren, childPrice}), or null. */
+function slotDeal_(slotId) {
+  var price = Number(CONFIG.SLOT_DEALS && CONFIG.SLOT_DEALS[slotId]);
+  return price > 0 && price < CONFIG.PRICES.CHILD_TICKET ? { code: SLOT_DEAL_CODE, minChildren: 1, childPrice: price } : null;
+}
+
+/** The slots with a slot discount and their price per child: { S1: 699, S3: 699 }. */
+function slotDeals_() {
+  var out = {};
+  Object.keys(CONFIG.SLOT_DEALS || {}).forEach(function (id) { var d = slotDeal_(id); if (d) out[id] = d.childPrice; });
+  return out;
+}
+
+/** "Slot discount", or the code itself. */
+function dealName_(code) { return code === SLOT_DEAL_CODE ? 'Slot discount' : code; }
+
+/** The deals that apply: a coupon's price, the slot discount, a partner's price and the group deals (earlier ones win a tie). */
+function dealsFor_(partner, coupon, slotId) {
   var deals = (CONFIG.PRICES.GROUP_DEALS || []).slice();
   if (partner) deals.unshift({ code: partner.code, minChildren: 1, childPrice: partner.childPrice });
+  var sd = slotId ? slotDeal_(slotId) : null;
+  if (sd) deals.unshift(sd);
   if (coupon) deals.unshift({ code: coupon.code, minChildren: coupon.minKids || 1, childPrice: coupon.childPrice });
   return deals;
 }
@@ -97,17 +121,17 @@ function pricesFor_(partner) {
   return p;
 }
 
-function groupDeal_(children, partner, coupon) {
+function groupDeal_(children, partner, coupon, slotId) {
   var best = null;
-  dealsFor_(partner, coupon).forEach(function (d) {
+  dealsFor_(partner, coupon, slotId).forEach(function (d) {
     if (children >= d.minChildren && (!best || d.childPrice < best.childPrice)) best = d;
   });
   return best;
 }
 
-function computeAmounts(children, extraParent, giftQty, partner, coupon) {
+function computeAmounts(children, extraParent, giftQty, partner, coupon, slotId) {
   var p = CONFIG.PRICES;
-  var deal = groupDeal_(children, partner, coupon);
+  var deal = groupDeal_(children, partner, coupon, slotId);
   var childPrice = deal ? deal.childPrice : p.CHILD_TICKET;
   var ticketsAtFull = children * p.CHILD_TICKET;
   var ticketSubtotal = children * childPrice; // what is charged for the tickets
@@ -144,7 +168,7 @@ function storedAmounts_(b) {
     a.ticketsAtFull = a.children * CONFIG.PRICES.CHILD_TICKET;
     a.discount = Math.max(0, a.ticketsAtFull - a.ticketSubtotal);
     var deal = null;
-    dealsFor_(partner, b.coupon ? { code: String(b.coupon), childPrice: a.childPrice } : null).forEach(function (d) { if (!deal && d.childPrice === a.childPrice) deal = d; });
+    dealsFor_(partner, b.coupon ? { code: String(b.coupon), childPrice: a.childPrice } : null, b.slotId).forEach(function (d) { if (!deal && d.childPrice === a.childPrice) deal = d; });
     a.couponCode = a.discount && deal ? deal.code : '';
   }
   if (has(b.extraParentCharge)) a.extraParentCharge = Number(b.extraParentCharge);
@@ -406,6 +430,7 @@ function apiAvailability(p) {
     ok: true,
     prices: pricesFor_(partner),
     partner: partner ? { name: partner.name, childPrice: partner.childPrice } : null,
+    slotDeals: slotDeals_(),
     maxChildren: CONFIG.MAX_CHILDREN,
     holdMinutes: CONFIG.HOLD_MINUTES,
     slots: slots.map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: usage[s.id].total >= s.capacity }; })
@@ -456,7 +481,7 @@ function apiCreateHold(p) {
       if (!cc.ok) return cc;
       coupon = cc.value;
     }
-    var amounts = computeAmounts(sel.children, sel.extraParent, sel.giftQty, partner, coupon);
+    var amounts = computeAmounts(sel.children, sel.extraParent, sel.giftQty, partner, coupon, sel.slot.id);
     var usedCoupon = coupon && amounts.couponCode === coupon.code ? coupon.code : ''; // not used when a kids deal is lower
     var holdExpires = new Date(now + CONFIG.HOLD_MINUTES * 60000);
     var fields = {
@@ -755,7 +780,7 @@ function apiAdminList() {
     return { code: c.code, childPrice: c.childPrice, minKids: c.minKids, usesAllowed: c.usesAllowed, note: c.note, createdAt: c.createdAt, paid: u.paid, held: u.held };
   });
   return {
-    ok: true, slots: slotView, totals: { capacity: totalCapacity, counted: totalCounted }, bookings: bookings, prices: CONFIG.PRICES, coupons: coupons,
+    ok: true, slots: slotView, totals: { capacity: totalCapacity, counted: totalCounted }, bookings: bookings, prices: CONFIG.PRICES, slotDeals: slotDeals_(), coupons: coupons,
     checkin: { url: CONFIG.SITE_URL + '/checkin', passcode: PropertiesService.getScriptProperties().getProperty('VOLUNTEER_PASSCODE') || '' }
   };
 }
@@ -1378,7 +1403,7 @@ function sendBookingAlert_(b, refund, problem) {
     row('Email', '<a href="mailto:' + escapeHtml_(b.email) + '">' + escapeHtml_(b.email) + '</a>') +
     row('Children', escapeHtml_(kids + (b.childNames ? ': ' + b.childNames : ''))) +
     row('Add-ons', escapeHtml_(extras.length ? extras.join(', ') : 'none')) +
-    row('Total', '<strong>' + rupees(a.total) + '</strong>' + (a.couponCode ? ' (' + escapeHtml_(a.couponCode) + ')' : '')) +
+    row('Total', '<strong>' + rupees(a.total) + '</strong>' + (a.couponCode ? ' (' + escapeHtml_(dealName_(a.couponCode)) + ')' : '')) +
     (online
       ? row('Payment', escapeHtml_([b.paymentMethod, b.rzpPaymentId, b.utr ? 'UPI ref ' + b.utr : ''].filter(function (x) { return x; }).join(' · ')))
       : row('Screenshot check', escapeHtml_([b.screenshotCheck, b.screenshotShows].filter(function (x) { return x; }).join(' · ') || 'none'))) +
@@ -1431,7 +1456,7 @@ function bookingTable_(b, verified) {
   if (a.extraParent) rows.push(['Extra parent', rupees(a.extraParentCharge)]);
   if (a.giftQty) rows.push(['Gift from Santa (' + a.giftQty + ' × ' + rupees(CONFIG.PRICES.SANTA_GIFT) + ')' + (b.giftNames ? '<br><span style="color:#5E5470">For ' + escapeHtml_(b.giftNames) + '</span>' : ''), rupees(a.giftSubtotal)]);
   if (a.bookingFee) rows.push(['Booking &amp; support fee', rupees(a.bookingFee)]);
-  if (a.discount) rows.push(['<span style="color:#1D6B3A">Code ' + escapeHtml_(a.couponCode || 'group discount') + ' applied (' + rupees(a.childPrice) + ' per child)</span>', '<span style="color:#1D6B3A">−' + rupees(a.discount) + '</span>']);
+  if (a.discount) rows.push(['<span style="color:#1D6B3A">' + (a.couponCode === SLOT_DEAL_CODE ? 'Slot discount' : 'Code ' + escapeHtml_(a.couponCode || 'group discount') + ' applied') + ' (' + rupees(a.childPrice) + ' per child)</span>', '<span style="color:#1D6B3A">−' + rupees(a.discount) + '</span>']);
   rows.push(['<strong>Total</strong>', '<strong>' + rupees(a.total) + '</strong>']);
   if (verified) rows.push(['Amount received', rupees(b.verifiedAmount)]);
   return '<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:15px">' + rows.map(function (r) {

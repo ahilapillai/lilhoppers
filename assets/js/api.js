@@ -79,7 +79,7 @@
     } else if (p.action === 'availability') {
       var u0 = usage(db, now);
       var pa = partner(p.ref);
-      out = { ok: true, prices: pricesFor(p.ref), partner: pa ? { name: pa.name, childPrice: pa.childPrice } : null, maxChildren: cfg.MAX_CHILDREN, holdMinutes: cfg.HOLD_MINUTES,
+      out = { ok: true, prices: pricesFor(p.ref), partner: pa ? { name: pa.name, childPrice: pa.childPrice } : null, slotDeals: slotDeals(), maxChildren: cfg.MAX_CHILDREN, holdMinutes: cfg.HOLD_MINUTES,
         slots: db.slots.map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: u0[s.id].total >= s.capacity }; }) };
     } else if (p.action === 'createHold') {
       var slot = db.slots.filter(function (s) { return s.id === p.slotId; })[0];
@@ -114,7 +114,7 @@
         if (!ck2.ok) { save(db); return ck2; }
         cp = ck2.value;
       }
-      var a = P.computeAmounts(pricesFor(refName, cp), n, p.extraParent === true, g);
+      var a = P.computeAmounts(pricesFor(refName, cp, slot.id), n, p.extraParent === true, g);
       var usedCp = cp && a.couponCode === cp.code ? cp : null;
       if (prev) db.bookings.splice(db.bookings.indexOf(prev), 1);
       var id = prev ? prev.bookingId : 'LH-DEMO' + Math.floor(100 + Math.random() * 900);
@@ -144,7 +144,7 @@
         vp.rzpPaymentId = p.razorpay_payment_id; vp.paymentMethod = 'Razorpay (demo) · UPI';
       }
       out = { ok: true, bookingId: vp.bookingId, status: vp.status, paymentStatus: vp.paymentStatus, slot: { id: vp.slotId, time: vp.slotTime },
-        amounts: P.computeAmounts(pricesFor(vp.ref, savedCoupon(vp)), vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
+        amounts: P.computeAmounts(pricesFor(vp.ref, savedCoupon(vp), vp.slotId), vp.children, vp.extraParent === 'Yes', vp.giftQty), paymentId: vp.rzpPaymentId, paymentMethod: vp.paymentMethod };
     } else if (p.action === 'submitBooking') {
       var s = find(db, p.bookingId);
       if (!s) return { ok: false, code: 'NOT_FOUND', error: 'We could not find this booking. Please start again.' };
@@ -162,7 +162,7 @@
         s.status = 'Pending Verification'; s.paymentStatus = 'Pending'; s.submittedAt = new Date(now).toISOString();
       }
       out = { ok: true, bookingId: s.bookingId, status: s.status, paymentStatus: s.paymentStatus, slot: { id: s.slotId, time: s.slotTime },
-        amounts: P.computeAmounts(pricesFor(s.ref, savedCoupon(s)), s.children, s.extraParent === 'Yes', s.giftQty) };
+        amounts: P.computeAmounts(pricesFor(s.ref, savedCoupon(s), s.slotId), s.children, s.extraParent === 'Yes', s.giftQty) };
     } else if (p.action === 'adminList') {
       var u1 = usage(db, now), tc = 0, tt = 0;
       out = { ok: true, prices: cfg.PRICES, slots: db.slots.map(function (sl) {
@@ -175,6 +175,7 @@
       out.totals = { capacity: tc, counted: tt };
       var cu = couponUses(db, now, '');
       out.checkin = { url: location.origin + '/checkin', passcode: 'demo' };
+      out.slotDeals = slotDeals();
       out.coupons = db.coupons.map(function (c) { var x = cu[couponKey(c.code)] || { paid: 0, held: 0 }; return Object.assign({}, c, { paid: x.paid, held: x.held }); });
     } else if (p.action === 'adminGenerateCoupons') {
       // Same rules as apiAdminGenerateCoupons() in Code.gs.
@@ -260,9 +261,16 @@
     var key = String(ref || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     return (cfg.PARTNERS || {})[key] || null;
   }
-  function pricesFor(ref, coupon) {
+  function slotDeals() {
+    var out = {};
+    Object.keys(cfg.SLOT_DEALS || {}).forEach(function (id) { var v = Number(cfg.SLOT_DEALS[id]); if (v > 0 && v < cfg.PRICES.CHILD_TICKET) out[id] = v; });
+    return out;
+  }
+  function pricesFor(ref, coupon, slotId) {
     var pa = partner(ref), x = JSON.parse(JSON.stringify(cfg.PRICES));
     if (pa) x.GROUP_DEALS = [{ code: pa.code, minChildren: 1, childPrice: pa.childPrice }].concat(x.GROUP_DEALS || []);
+    var sd = slotId && slotDeals()[slotId];
+    if (sd) x.GROUP_DEALS = [{ code: 'SLOTDEAL', minChildren: 1, childPrice: sd }].concat(x.GROUP_DEALS || []);
     if (coupon) x.GROUP_DEALS = [{ code: coupon.code, minChildren: coupon.minKids || 1, childPrice: coupon.childPrice }].concat(x.GROUP_DEALS || []);
     return x;
   }

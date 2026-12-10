@@ -112,6 +112,10 @@ Parents tap "Have a coupon code?" under the total on the booking page, type a co
 - **Min kids** (admin form, or the Min kids column in the Coupons tab): the code's price only applies from that many
   kids, e.g. MOMHOP = ₹699 each from 7 kids. With fewer kids the code is accepted, the page says
   "MOMHOP: ₹699 each when you book 7+ kids", and the normal price applies.
+- **Slots** (the Slots column in the Coupons tab, e.g. `S1, S3`; blank = any slot): the code only applies at those
+  slots, e.g. LILHOP = ₹699 at 2:00 PM and 5:30 PM. When it's applied, those slot buttons show its price; at another
+  slot the page says "LILHOP: ₹699 each at 2:00 PM and 5:30 PM" and the normal price applies. `adminUpdateCoupon`
+  ({code, slots}) changes it for an existing code.
 - They're kept in the **Coupons** tab of the Sheet (made the first time): Code, Price per child, Uses allowed, Note,
   Created At. You can also type codes in there by hand. To switch a code off, set Uses allowed to 0 or delete the row.
 - The add-ons (extra parent, Santa gift) and the booking fee are charged as usual.

@@ -54,6 +54,17 @@
   var REF = window.LH_REF;
   if (REF) T.tag('ref', REF.slug);
   var PARTNER_CODES = Object.keys(cfg.PARTNERS || {}).map(function (k) { return cfg.PARTNERS[k].code; });
+  function couponFitsSlot(id) { var sl = state.coupon && state.coupon.slots; return !sl || !sl.length || (!!id && sl.indexOf(id) >= 0); }
+  // The coupon's price on the buttons of the slots it's limited to (when it's lower than their slot discount).
+  function couponSlotPrice(id) {
+    var c = state.coupon, sl = c && c.slots;
+    if (!sl || !sl.length || sl.indexOf(id) < 0) return 0;
+    var sd = slotDealPrice(id);
+    return !sd || c.childPrice < sd ? c.childPrice : 0;
+  }
+  function slotStarts(ids) {
+    return state.slots.filter(function (s) { return ids.indexOf(s.id) >= 0; }).map(function (s) { return String(s.time).split(' – ')[0]; });
+  }
   function slotDealPrice(id) { var v = Number(id && state.slotDeals && state.slotDeals[id]); return v > 0 ? v : 0; }
   function priceList() {
     var p = state.prices || cfg.PRICES;
@@ -66,7 +77,8 @@
       p.GROUP_DEALS = [{ code: SLOT_CODE, minChildren: 1, childPrice: sd }].concat(p.GROUP_DEALS || []);
     }
     // A coupon code's price joins the deals too (first, so it wins a tie); the lowest price that applies wins.
-    if (state.coupon) {
+    // A code for some slots only (LILHOP: 2:00 PM and 5:30 PM) counts only when one of them is chosen.
+    if (state.coupon && couponFitsSlot(state.slotId)) {
       p = JSON.parse(JSON.stringify(p));
       p.GROUP_DEALS = [{ code: state.coupon.code, minChildren: state.coupon.minKids || 1, childPrice: state.coupon.childPrice }].concat(p.GROUP_DEALS || []);
     }
@@ -200,7 +212,7 @@
       });
       // Just the start time on the button ("2:00 PM"); the full slot is in its label for screen readers and in the summary.
       var time = document.createElement('span'); time.className = 'bk-slot-time'; time.textContent = String(s.time).split(' – ')[0];
-      var deal = !sold && slotDealPrice(s.id);
+      var deal = !sold && (couponSlotPrice(s.id) || slotDealPrice(s.id));
       input.setAttribute('aria-label', s.label + ', ' + s.time + (deal ? ', slot discount ' + P.rupees(deal) + ' per child' : ''));
       label.appendChild(input); label.appendChild(time);
       if (deal) { var tag = document.createElement('span'); tag.className = 'bk-slot-deal'; tag.textContent = P.rupees(deal); label.appendChild(tag); }
@@ -328,6 +340,8 @@
     var min = c.minKids || 1;
     $('couponOnText').innerHTML = used
       ? '✓ <strong>' + esc(c.code) + '</strong> applied'
+      : !couponFitsSlot(state.slotId) // e.g. LILHOP: ₹699 each at 2:00 PM and 5:30 PM
+        ? '<strong>' + esc(c.code) + '</strong>: ' + P.rupees(c.childPrice) + ' each at ' + esc(slotStarts(c.slots).join(' and ') || 'some slots')
       : state.children < min // e.g. MOMHOP: ₹699 each from 7 kids
         ? '<strong>' + esc(c.code) + '</strong>: ' + P.rupees(c.childPrice) + ' each when you book ' + min + '+ kids'
         : '<strong>' + esc(c.code) + '</strong> not needed: ' + (a.couponCode === SLOT_CODE ? 'the slot discount is lower' : esc(a.couponCode) + ' is lower');

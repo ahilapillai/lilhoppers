@@ -746,6 +746,34 @@ with sync_playwright() as p:
     check(not cerr, 'coupons: no script errors ' + str(cerr[:2]))
     cc.close()
 
+    # ---------- a coupon for some slots only: LILHOP (₹699) at 2:00 PM and 5:30 PM ----------
+    lc = rb.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    lp2 = lc.new_page(); lerr = []; lp2.on('pageerror', lambda e: lerr.append(str(e)))
+    lp2.goto(BASE + '/book.html?pay=razorpay'); lp2.wait_for_selector('.bk-slot')
+    made = lp2.evaluate("window.LH_API.call('adminGenerateCoupons', { passcode: 'demo', code: 'LILHOP', childPrice: 699, usesAllowed: '', slots: ['S1', 'S3'] })")
+    check(made.get('ok') and made.get('slots') == ['S1', 'S3'], 'slot coupon: LILHOP made for S1 and S3 (%s)' % made)
+    sum_ = lambda: lp2.evaluate("document.getElementById('sumPeek').textContent")
+    lp2.click('#couponOpen'); lp2.fill('#couponInput', 'lilhop'); lp2.click('#couponApply'); lp2.wait_for_selector('#couponOn:not([hidden])')
+    tags = [lp2.inner_text('.bk-slot >> nth=%d' % i) for i in range(3)]
+    check(lp2.inner_text('#couponOnText') == 'LILHOP: ₹699 each at 2:00 PM and 5:30 PM' and '₹699' in tags[0] and '₹699' not in tags[1] and '₹699' in tags[2],
+          'slot coupon: before a slot is picked it says "₹699 each at 2:00 PM and 5:30 PM", and those buttons show ₹699 (%s)' % lp2.inner_text('#couponOnText'))
+    lp2.locator('.bk-card').first.screenshot(path=f'{OUT}/slot-coupon-mobile.png')
+    lp2.click('.bk-slot >> nth=1'); lp2.wait_for_timeout(150)
+    check(sum_() == '₹938' and lp2.inner_text('#couponOnText') == 'LILHOP: ₹699 each at 2:00 PM and 5:30 PM', 'slot coupon: at 4:00 PM it isn\'t used (₹938) and says when it is')
+    lp2.click('.bk-slot >> nth=0'); lp2.wait_for_timeout(150)
+    check(sum_() == '₹738' and lp2.inner_text('#couponOnText') == '✓ LILHOP applied' and lp2.inner_text('#kidsDeal').startswith('LILHOP applied: ₹699 per child'), 'slot coupon: at 2:00 PM: "✓ LILHOP applied", ₹738')
+    lp2.click('.bk-slot >> nth=2'); lp2.wait_for_timeout(150)
+    check(sum_() == '₹738', 'slot coupon: at 5:30 PM too')
+    lp2.evaluate("window.LH_DEMO_PAY = 'pay'"); lp2.fill('#childName0', 'Ira'); lp2.fill('#email', 'lilhop@example.com'); lp2.fill('#phone', '9845070000')
+    lp2.click('#toPay'); lp2.wait_for_selector('#step-paid:not([hidden])', timeout=8000)
+    lb = lp2.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.email === 'lilhop@example.com').pop()")
+    check(lb['coupon'] == 'LILHOP' and lb['expectedTotal'] == 738 and lb['slotId'] == 'S3', 'slot coupon: paid ₹738 at 5:30 PM with LILHOP')
+    ad2 = lc.new_page(); ad2.goto(BASE + '/admin.html'); ad2.fill('#passcode', 'demo'); ad2.click('#login button'); ad2.wait_for_selector('#dash:not([hidden])')
+    ad2.click('#couponListHead'); ad2.wait_for_timeout(100)
+    check('2:00 PM, 5:30 PM only' in ad2.inner_text('#couponRows'), 'admin: the codes list says "2:00 PM, 5:30 PM only"')
+    check(not lerr, 'slot coupon: no script errors ' + str(lerr[:2]))
+    lc.close()
+
     # ---------- slot discount: 2:00 PM and 5:30 PM at ₹699 per child ("Slot discount") ----------
     for vp in ({'width': 390, 'height': 844}, {'width': 1280, 'height': 900}):
         mob = vp['width'] < 500

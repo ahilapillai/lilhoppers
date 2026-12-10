@@ -111,7 +111,7 @@ function dealsFor_(partner, coupon, slotId) {
   if (partner) deals.unshift({ code: partner.code, minChildren: 1, childPrice: partner.childPrice });
   var sd = slotId ? slotDeal_(slotId) : null;
   if (sd) deals.unshift(sd);
-  if (coupon) deals.unshift({ code: coupon.code, minChildren: coupon.minKids || 1, childPrice: coupon.childPrice });
+  if (coupon && couponFitsSlot_(coupon, slotId)) deals.unshift({ code: coupon.code, minChildren: coupon.minKids || 1, childPrice: coupon.childPrice });
   return deals;
 }
 
@@ -187,7 +187,19 @@ function storedAmounts_(b) {
 // (an unpaid hold frees the code again when it runs out). With the kids deals the lower price wins; the coupon wins a
 // tie, and only counts as used when it's the price applied. Min kids (blank = any): the code's price only applies when
 // that many kids or more are booked (MOMHOP: ₹699 each from 7 kids); with fewer it's accepted but not used.
-var COUPON_HEADERS = ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At', 'Min kids'];
+// Slots (blank = any): the slot IDs it's for, e.g. "S1, S3" (LILHOP: 2:00 PM and 5:30 PM only); at another slot it's
+// accepted but not used.
+var COUPON_HEADERS = ['Code', 'Price per child', 'Uses allowed', 'Note', 'Created At', 'Min kids', 'Slots'];
+
+/** "S1, s3" → ['S1', 'S3']; blank → null (any slot). */
+function couponSlots_(v) {
+  var ids = (Array.isArray(v) ? v : String(v === null || v === undefined ? '' : v).split(/[,\s]+/))
+    .map(function (x) { return String(x || '').trim().toUpperCase(); }).filter(Boolean);
+  return ids.length ? ids : null;
+}
+
+/** Whether a coupon's price can apply at this slot. */
+function couponFitsSlot_(coupon, slotId) { return !coupon.slots || !coupon.slots.length || (!!slotId && coupon.slots.indexOf(slotId) >= 0); }
 var COUPON_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 function couponKey_(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
@@ -202,6 +214,7 @@ function parseCoupons_(values) {
     var uses = rawUses === '' || rawUses === null || rawUses === undefined || /^\s*(unlimited|no limit|any)\s*$/i.test(String(rawUses)) ? null : Number(rawUses);
     out.push({
       minKids: rawMin >= 1 ? Math.floor(rawMin) : 1,
+      slots: couponSlots_(values[i][6]),
       code: code, key: couponKey_(code),
       childPrice: rawPrice === '' || rawPrice === null || rawPrice === undefined ? NaN : Number(rawPrice),
       usesAllowed: uses, note: String(values[i][3] || ''),
@@ -226,7 +239,7 @@ function couponUses_(bookings, nowMs, skipId) {
   return uses;
 }
 
-/** Checks a coupon code. Returns {ok, value: {code, childPrice, minKids}} or {ok: false, code, error}. */
+/** Checks a coupon code. Returns {ok, value: {code, childPrice, minKids, slots}} or {ok: false, code, error}. */
 function checkCoupon_(raw, coupons, bookings, nowMs, skipId) {
   var key = couponKey_(raw);
   if (!key) return { ok: false, code: 'NO_COUPON', error: 'Enter your coupon code.' };
@@ -239,7 +252,7 @@ function checkCoupon_(raw, coupons, bookings, nowMs, skipId) {
   if (c.usesAllowed !== null && u && u.total >= c.usesAllowed) {
     return { ok: false, code: 'COUPON_USED', error: c.usesAllowed === 1 ? 'This coupon code has already been used.' : 'This coupon code has been used up.' };
   }
-  return { ok: true, value: { code: c.code, childPrice: c.childPrice, minKids: c.minKids } };
+  return { ok: true, value: { code: c.code, childPrice: c.childPrice, minKids: c.minKids, slots: c.slots } };
 }
 
 /** New random codes like XMAS-7KQ2A, none matching a code in `taken` (couponKey_ → true). */
@@ -397,6 +410,7 @@ function doPost(e) {
       checkCoupon: apiCheckCoupon,
       adminList: adminOnly(apiAdminList),
       adminGenerateCoupons: adminOnly(apiAdminGenerateCoupons),
+      adminUpdateCoupon: adminOnly(apiAdminUpdateCoupon),
       adminVerify: adminOnly(apiAdminVerify),
       adminReject: adminOnly(apiAdminReject),
       adminUpdateCapacity: adminOnly(apiAdminUpdateCapacity),
@@ -525,7 +539,7 @@ function apiCreateHold(p) {
       upi: { id: CONFIG.UPI_ID, payee: CONFIG.UPI_PAYEE, uri: upiUri(amounts.total, id) }
     };
     if (order) res.razorpay = { keyId: rzp.id, orderId: order.id, amount: order.amount, currency: order.currency, test: rzp.test };
-    if (coupon) res.coupon = { code: coupon.code, childPrice: coupon.childPrice, minKids: coupon.minKids, applied: !!usedCoupon };
+    if (coupon) res.coupon = { code: coupon.code, childPrice: coupon.childPrice, minKids: coupon.minKids, slots: coupon.slots, applied: !!usedCoupon };
     return res;
   });
 }
@@ -778,7 +792,7 @@ function apiAdminList() {
   var uses = couponUses_(rows.map(function (r) { return r.b; }), now, '');
   var coupons = readCoupons_().map(function (c) {
     var u = uses[c.key] || { paid: 0, held: 0 };
-    return { code: c.code, childPrice: c.childPrice, minKids: c.minKids, usesAllowed: c.usesAllowed, note: c.note, createdAt: c.createdAt, paid: u.paid, held: u.held };
+    return { code: c.code, childPrice: c.childPrice, minKids: c.minKids, slots: c.slots, usesAllowed: c.usesAllowed, note: c.note, createdAt: c.createdAt, paid: u.paid, held: u.held };
   });
   return {
     ok: true, slots: slotView, totals: { capacity: totalCapacity, counted: totalCounted }, bookings: bookings, prices: CONFIG.PRICES, slotDeals: slotDeals_(), coupons: coupons,
@@ -814,16 +828,16 @@ function apiAdminGenerateCoupons(p) {
   var note = String(p.note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
   var minKids = p.minKids === '' || p.minKids === null || p.minKids === undefined ? 1 : toInt(p.minKids);
   if (!(minKids >= 1 && minKids <= 40)) return { ok: false, code: 'BAD_MIN', error: 'Min kids must be 1 to 40.' };
+  var slotIds = couponSlots_(p.slots);
+  var badSlot = slotIds && slotIds.filter(function (id) { return !readSlots().some(function (s) { return s.id === id; }); })[0];
+  if (badSlot) return { ok: false, code: 'BAD_SLOT', error: 'There is no slot ' + badSlot + '.' };
   if (custom && !/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(custom)) return { ok: false, code: 'BAD_CODE', error: 'A code is 3 to 24 letters or numbers (a dash is fine).' };
   if (!names && !(count >= 1 && count <= 200)) return { ok: false, code: 'BAD_COUNT', error: 'Make 1 to 200 codes at a time.' };
   if (!(price >= 0 && price < CONFIG.PRICES.CHILD_TICKET)) return { ok: false, code: 'BAD_PRICE', error: 'The price per child must be less than ' + rupees(CONFIG.PRICES.CHILD_TICKET) + '.' };
   if (uses !== null && !(uses >= 1 && uses <= 10000)) return { ok: false, code: 'BAD_USES', error: 'Uses per code must be 1 or more (leave it empty for no limit).' };
   return withLock(function () {
     var sh = couponSheet_(true);
-    var all = sh.getDataRange().getValues();
-    if ((all[0] || [])[COUPON_HEADERS.length - 1] !== COUPON_HEADERS[COUPON_HEADERS.length - 1]) { // a tab made before 'Min kids'
-      sh.getRange(1, 1, 1, COUPON_HEADERS.length).setValues([COUPON_HEADERS]).setFontWeight('bold').setBackground('#F1ECFA');
-    }
+    var all = couponHeaders_(sh);
     var taken = {};
     parseCoupons_(all).forEach(function (c) { taken[c.key] = true; });
     (CONFIG.PRICES.GROUP_DEALS || []).forEach(function (d) { taken[couponKey_(d.code)] = true; });
@@ -844,9 +858,39 @@ function apiAdminGenerateCoupons(p) {
       var at = new Date();
       var start = sh.getLastRow() + 1;
       sh.getRange(start, 1, made.length, 1).setNumberFormat('@'); // codes stay text
-      sh.getRange(start, 1, made.length, COUPON_HEADERS.length).setValues(made.map(function (m) { return [m.code, price, uses === null ? '' : uses, m.note, at, minKids > 1 ? minKids : '']; }));
+      sh.getRange(start, 1, made.length, COUPON_HEADERS.length).setValues(made.map(function (m) { return [m.code, price, uses === null ? '' : uses, m.note, at, minKids > 1 ? minKids : '', slotIds ? slotIds.join(', ') : '']; }));
     }
-    return { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, minKids: minKids, note: note };
+    return { ok: true, codes: made.map(function (m) { return m.code; }), made: made, skipped: skipped, childPrice: price, usesAllowed: uses, minKids: minKids, slots: slotIds, note: note };
+  });
+}
+
+/** The Coupons tab's rows, after giving a tab made before 'Min kids' or 'Slots' the full header row. */
+function couponHeaders_(sh) {
+  var all = sh.getDataRange().getValues();
+  if ((all[0] || [])[COUPON_HEADERS.length - 1] !== COUPON_HEADERS[COUPON_HEADERS.length - 1]) {
+    sh.getRange(1, 1, 1, COUPON_HEADERS.length).setValues([COUPON_HEADERS]).setFontWeight('bold').setBackground('#F1ECFA');
+    all = sh.getDataRange().getValues();
+  }
+  return all;
+}
+
+/** Changes which slots an existing code is for: {code, slots: ['S1', 'S3']} (empty = any slot). */
+function apiAdminUpdateCoupon(p) {
+  var key = couponKey_(p.code);
+  var slotIds = couponSlots_(p.slots);
+  var badSlot = slotIds && slotIds.filter(function (id) { return !readSlots().some(function (s) { return s.id === id; }); })[0];
+  if (badSlot) return { ok: false, code: 'BAD_SLOT', error: 'There is no slot ' + badSlot + '.' };
+  return withLock(function () {
+    var sh = couponSheet_(false);
+    if (!sh) return { ok: false, code: 'NOT_FOUND', error: 'There are no coupon codes yet.' };
+    var all = couponHeaders_(sh);
+    for (var i = 1; i < all.length; i++) {
+      if (key && couponKey_(all[i][0]) === key) {
+        sh.getRange(i + 1, COUPON_HEADERS.indexOf('Slots') + 1).setValue(slotIds ? slotIds.join(', ') : '');
+        return { ok: true, code: String(all[i][0]).trim().toUpperCase(), slots: slotIds };
+      }
+    }
+    return { ok: false, code: 'NOT_FOUND', error: 'No coupon code ' + String(p.code || '') + '.' };
   });
 }
 

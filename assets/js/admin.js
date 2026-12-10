@@ -125,6 +125,9 @@
   }
 
   /* ---------------- coupon codes ---------------- */
+  function slotNames(ids) {
+    return ids.map(function (id) { var sl = (data.slots || []).filter(function (x) { return x.id === id; })[0]; return sl ? String(sl.time).split(' – ')[0] : id; }).join(', ');
+  }
   function renderCoupons() {
     var list = data.coupons || [];
     // Paid bookings by code: how many, kids and money (all codes, and each one).
@@ -153,7 +156,8 @@
         '<td>' + (esc(c.note) || '<small>—</small>') + '</td>' +
         '<td><strong>' + s.n + '</strong>' + (c.held ? '<small>+ ' + c.held + ' paying now</small>' : '') + '</td>' +
         '<td>' + s.kids + '</td><td>' + P.rupees(s.money) + '</td>' +
-        '<td>' + (isFinite(c.childPrice) && c.childPrice !== null ? P.rupees(c.childPrice) : '—') + (c.minKids > 1 ? '<small>from ' + c.minKids + ' kids</small>' : '') + '</td>' +
+        '<td>' + (isFinite(c.childPrice) && c.childPrice !== null ? P.rupees(c.childPrice) : '—') + (c.minKids > 1 ? '<small>from ' + c.minKids + ' kids</small>' : '') +
+        (c.slots && c.slots.length ? '<small>' + esc(slotNames(c.slots)) + ' only</small>' : '') + '</td>' +
         '<td>' + limit + (full ? '<small>used up</small>' : '') + '</td></tr>';
     }).join('');
   }

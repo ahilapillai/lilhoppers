@@ -40,7 +40,8 @@ var CONFIG = {
   // Slot discount: these slots' tickets cost this much per child, to fill the quieter slots (shown as "Slot discount").
   // It joins the deals, so the lowest price that applies still wins (a ₹399 coupon beats it; LILHOP2/5 don't).
   // {} switches it off. Keep in step with SLOT_DEALS in assets/js/config.js (used by the demo there).
-  SLOT_DEALS: { S1: 699, S3: 699 },
+  // Off for now (being rethought). To switch it on: SLOT_DEALS: { S1: 699, S3: 699 }
+  SLOT_DEALS: {},
   SCREENSHOT_FOLDER: 'Lil Hoppers – Payment screenshots',
   // The booking page reads each payment screenshot and only accepts it if it shows one of these names
   // (or the UPI ID), today's date and a time within this many minutes of upload. See assets/js/shotcheck.js.

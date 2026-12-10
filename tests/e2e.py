@@ -18,8 +18,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         if self.path.split('?')[0] == '/assets/js/config.js':
             src = open(os.path.join(ROOT, 'assets', 'js', 'config.js'), encoding='utf-8').read()
             # The analytics tests switch on test IDs with a cookie (the scripts themselves can't load offline).
-            if 'lh_slotdeals_test=1' not in (self.headers.get('Cookie') or ''):
-                src = re.sub(r"SLOT_DEALS:\s*\{[^}]*\}", "SLOT_DEALS: {}", src)
+            # The slot discount is tested with it switched on (2:00 PM and 5:30 PM at ₹699), and kept off elsewhere.
+            src = re.sub(r"SLOT_DEALS:\s*\{[^}]*\}", "SLOT_DEALS: { S1: 699, S3: 699 }" if 'lh_slotdeals_test=1' in (self.headers.get('Cookie') or '') else "SLOT_DEALS: {}", src)
             if 'lh_analytics_test=1' in (self.headers.get('Cookie') or ''):
                 src = re.sub(r"ANALYTICS:\s*\{[^}]*\}", "ANALYTICS: { GA4_ID: 'G-TEST123', CLARITY_ID: 'clartest1', HOTJAR_ID: '', CONTENTSQUARE_ID: '', META_PIXEL_ID: '123456789012345' }", src)
             else:

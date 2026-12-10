@@ -15,9 +15,10 @@ window.LH_CONFIG = {
   PARTNERS: {
     bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
   },
-  // Slot discount: ₹699 per child at 2:00 PM and 5:30 PM. The live price comes from SLOT_DEALS in apps-script/Code.gs
-  // (the booking page shows it once the backend says so); this copy is for the demo backend (assets/js/api.js).
-  SLOT_DEALS: { S1: 699, S3: 699 },
+  // Slot discount (e.g. { S1: 699, S3: 699 }: ₹699 per child at 2:00 PM and 5:30 PM). Off for now. The live price comes
+  // from SLOT_DEALS in apps-script/Code.gs (the booking page shows it once the backend says so); this copy is for the
+  // demo backend (assets/js/api.js).
+  SLOT_DEALS: {},
   // Shown on the booking page straight away (the backend takes a few seconds to answer); which are sold out
   // comes from the backend a moment later. Keep in step with the Slots sheet (DEFAULT_SLOTS in Code.gs).
   SLOTS: [

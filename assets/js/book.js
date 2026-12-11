@@ -163,6 +163,7 @@
   // Slot discount ({ S1: 699, S3: 699 }): shown straight away from config.js (kept in step with Code.gs), so the ₹699
   // tags are there as the page opens; the backend's answer then replaces it, and Pay always charges the backend's price.
   state.slotDeals = cfg.SLOT_DEALS || {};
+  if (couponRedundant(state.coupon) && !locked()) state.coupon = null; // e.g. LILHOP saved from before the slot discount
   if (cached && cached.prices) {
     // Saved prices never carry a partner's price over to a visit without their link.
     state.prices = JSON.parse(JSON.stringify(cached.prices));
@@ -183,6 +184,7 @@
       state.slots = res.slots;
       if (res.prices) state.prices = res.prices;
       state.slotDeals = res.slotDeals || {};
+      if (couponRedundant(state.coupon) && !locked()) { state.coupon = null; persist(); }
       try { localStorage.setItem(SLOT_CACHE, JSON.stringify({ at: Date.now(), slots: res.slots, prices: res.prices, slotDeals: state.slotDeals })); } catch (e) { /* no storage */ }
       var sel = slotById(state.slotId);
       if (sel && sel.soldOut && !mySlot(sel.id)) state.slotId = null;
@@ -324,16 +326,28 @@
   /* ---------------- coupon code ---------------- */
   // "Have a coupon code?" opens the field; Apply checks the code (checkCoupon) and its price joins the deals.
   // The code goes with the hold, and the backend checks it again when they tap Pay. book.html?coupon=CODE applies it.
-  var couponOpen = false;
+  var couponOpen = false, couponNote = '';
+  // A code that only works at slots the slot discount already prices as low adds nothing (LILHOP: ₹699 at 2:00 PM and
+  // 5:30 PM, which are ₹699 for everyone): it's dropped quietly, and typing it says so in grey instead of a red error.
+  function couponRedundant(c) {
+    var sl = c && c.slots;
+    return !!(sl && sl.length) && sl.every(function (id) { var d = slotDealPrice(id); return d && d <= c.childPrice; });
+  }
   function couponError(msg) { showError($('couponError'), msg); $('couponInput').setAttribute('aria-invalid', msg ? 'true' : 'false'); }
   function nb(t) { return esc(t).replace(/ /g, '&nbsp;'); } // keeps "4:00 PM" on one line
   function renderCoupon() {
-    var c = state.coupon, lock = locked();
-    $('couponOpen').hidden = !!c || lock || couponOpen;
+    var c = state.coupon, lock = locked(), note = !c && !lock && couponNote;
+    $('couponOpen').hidden = !!c || !!note || lock || couponOpen;
     $('couponOpen').setAttribute('aria-expanded', String(couponOpen));
-    $('couponForm').hidden = !!c || lock || !couponOpen;
-    $('couponOn').hidden = !c;
+    $('couponForm').hidden = !!c || !!note || lock || !couponOpen;
+    $('couponOn').hidden = !c && !note;
     $('couponRemove').hidden = lock;
+    $('couponRemove').textContent = note ? 'OK' : 'Remove';
+    if (note) { // e.g. LILHOP isn't needed: 2:00 PM and 5:30 PM are already ₹699.
+      $('couponOn').classList.add('is-idle'); $('couponOn').classList.remove('is-bad');
+      $('couponOnText').innerHTML = note;
+      return;
+    }
     if (!c) return;
     var a = localAmounts();
     var used = a.couponCode === c.code;
@@ -360,20 +374,28 @@
     API.call('checkCoupon', { coupon: code, previousBookingId: live() ? state.hold.bookingId : undefined }).then(function (res) {
       btn.disabled = false; btn.textContent = 'Apply';
       if (!res.ok) { couponError(res.error || "We couldn't check this code. Please try again."); T.track('coupon_error', { reason: res.code || 'error' }); return; }
-      state.coupon = res.coupon; couponOpen = false;
-      couponError(''); $('couponInput').value = '';
+      couponOpen = false; couponError(''); $('couponInput').value = '';
+      if (couponRedundant(res.coupon)) {
+        var sl = res.coupon.slots;
+        couponNote = '<strong>' + esc(res.coupon.code) + '</strong> isn\u2019t needed: ' + slotStarts(sl).map(nb).join(' and ')
+          + (sl.length > 1 ? ' are' : ' is') + ' already ' + P.rupees(Math.max.apply(null, sl.map(slotDealPrice))) + '.';
+        state.coupon = null; T.track('coupon_not_needed', { coupon: res.coupon.code }); changed();
+        return;
+      }
+      state.coupon = res.coupon; couponNote = '';
       if ($('chooseError').getAttribute('data-coupon')) { showError($('chooseError'), ''); $('chooseError').removeAttribute('data-coupon'); }
       T.track('coupon_applied', { coupon: res.coupon.code });
       changed();
     });
   }
   $('couponOpen').addEventListener('click', function () {
-    couponOpen = true; renderCoupon(); $('couponInput').focus(); T.track('coupon_open');
+    couponOpen = true; couponNote = ''; renderCoupon(); $('couponInput').focus(); T.track('coupon_open');
   });
   $('couponApply').addEventListener('click', function () { applyCoupon($('couponInput').value); });
   $('couponInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(this.value); } });
   $('couponInput').addEventListener('input', function () { if (!$('couponError').hidden) couponError(''); });
   $('couponRemove').addEventListener('click', function () {
+    if (couponNote && !state.coupon) { couponNote = ''; renderCoupon(); return; } // "OK" on the grey note
     state.coupon = null; T.track('coupon_removed'); changed();
   });
 

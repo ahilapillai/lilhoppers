@@ -817,6 +817,27 @@ with sync_playwright() as p:
     np_.goto(BASE + '/book.html'); np_.wait_for_selector('.bk-slot'); np_.click('.bk-slot >> nth=0'); np_.wait_for_timeout(150)
     check(np_.locator('.bk-slot-deal').count() == 0 and np_.inner_text('#sumPeek') == '₹938', 'slot discount: off when the backend doesn\'t offer it (₹938, no tags)')
     nc.close()
+    # LILHOP (₹699 at 2:00 PM and 5:30 PM) adds nothing once those slots are ₹699 for everyone: a saved LILHOP is dropped,
+    # and typing it says so in grey; at 4:00 PM there's no red box
+    rc = rb.new_context(viewport={'width': 1280, 'height': 900}); rp = rc.new_page(); rerr = []; rp.on('pageerror', lambda e: rerr.append(str(e)))
+    rp.goto(BASE + '/book.html'); rp.wait_for_selector('.bk-slot')
+    rp.evaluate("window.LH_API.call('adminGenerateCoupons', { passcode: 'demo', code: 'LILHOP', childPrice: 699, usesAllowed: '', slots: ['S1', 'S3'] })")
+    rp.click('#couponOpen'); rp.fill('#couponInput', 'LILHOP'); rp.click('#couponApply'); rp.wait_for_selector('#couponOn:not([hidden])')
+    check(rp.inner_text('#couponOnText').startswith('LILHOP: ₹699 each'), 'slot discount off: LILHOP applies as before (%s)' % rp.inner_text('#couponOnText'))
+    rc.add_cookies([{'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])
+    rp.reload(); rp.wait_for_selector('.bk-slot-deal'); rp.click('.bk-slot >> nth=1'); rp.wait_for_timeout(150)
+    check(rp.locator('#couponOn').is_hidden() and rp.locator('#couponOpen').is_visible() and rp.locator('.bk-coupon-on.is-bad').count() == 0 and rp.inner_text('#sumPeek') == '₹938',
+          'slot discount on: the saved LILHOP is dropped; 4:00 PM shows no red box, ₹938')
+    rp.click('#couponOpen'); rp.fill('#couponInput', 'lilhop'); rp.click('#couponApply'); rp.wait_for_selector('#couponOn:not([hidden])')
+    note = rp.inner_text('#couponOnText').replace('\xa0', ' ')
+    check(note == 'LILHOP isn’t needed: 2:00 PM and 5:30 PM are already ₹699.' and 'is-idle' in rp.get_attribute('#couponOn', 'class') and 'is-bad' not in rp.get_attribute('#couponOn', 'class')
+          and rp.inner_text('#couponRemove') == 'OK' and rp.inner_text('#sumPeek') == '₹938', 'slot discount on: typing LILHOP says, in grey, it isn\'t needed (%s)' % note)
+    rp.click('.bk-slot >> nth=0'); rp.wait_for_timeout(150)
+    check(rp.inner_text('#sumPeek') == '₹738' and rp.inner_text('#kidsDeal') == 'Slot discount: ₹699 per child', 'slot discount on: 2:00 PM is ₹738 with the slot discount')
+    rp.click('#couponRemove'); rp.wait_for_timeout(100)
+    check(rp.locator('#couponOn').is_hidden() and rp.locator('#couponOpen').is_visible(), 'slot discount on: OK clears the note, "Have a coupon code?" is back')
+    check(not rerr, 'slot discount on: no script errors %s' % rerr[:2])
+    rc.close()
     # the "₹699" tags are there as the page opens (config.js), before the backend answers; its answer decides after that
     import json as _json
     tc = rb.new_context(viewport={'width': 390, 'height': 844}); tc.add_cookies([{'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])

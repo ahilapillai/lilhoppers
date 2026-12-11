@@ -817,6 +817,25 @@ with sync_playwright() as p:
     np_.goto(BASE + '/book.html'); np_.wait_for_selector('.bk-slot'); np_.click('.bk-slot >> nth=0'); np_.wait_for_timeout(150)
     check(np_.locator('.bk-slot-deal').count() == 0 and np_.inner_text('#sumPeek') == '₹938', 'slot discount: off when the backend doesn\'t offer it (₹938, no tags)')
     nc.close()
+    # the "₹699" tags are there as the page opens (config.js), before the backend answers; its answer decides after that
+    import json as _json
+    tc = rb.new_context(viewport={'width': 390, 'height': 844}); tc.add_cookies([{'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])
+    tp = tc.new_page(); theld = []
+    def live_cfg(route):
+        resp = route.fetch(); route.fulfill(response=resp, body=resp.text().replace("API_URL: ''", "API_URL: 'https://api.test/exec'"))
+    tp.route('**/assets/js/config.js', live_cfg)
+    tp.route('https://api.test/**', lambda route: theld.append(route))
+    tp.goto(BASE + '/book.html'); tp.wait_for_selector('.bk-slot')
+    tt = [tp.inner_text('.bk-slot >> nth=%d' % i) for i in range(3)]
+    check(len(theld) == 1 and '₹699' in tt[0] and '₹699' not in tt[1] and '₹699' in tt[2], 'slot discount: "₹699" under 2:00 PM and 5:30 PM as the page opens, before the backend answers (%s)' % tt)
+    theld.pop().fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=_json.dumps({
+        'ok': True, 'prices': None, 'slotDeals': {}, 'maxChildren': 10, 'holdMinutes': 20,
+        'slots': [{'id': 'S1', 'label': 'Slot 1', 'time': '2:00 PM – 3:30 PM', 'soldOut': False},
+                  {'id': 'S2', 'label': 'Slot 2', 'time': '4:00 PM – 5:30 PM', 'soldOut': False},
+                  {'id': 'S3', 'label': 'Slot 3', 'time': '5:30 PM – 7:00 PM', 'soldOut': False}]}))
+    tp.wait_for_function("document.querySelectorAll('.bk-slot-deal').length === 0", timeout=5000)
+    check(tp.locator('.bk-slot-deal').count() == 0, 'slot discount: a backend that doesn\'t offer it takes the tags away')
+    tc.close()
 
     # ---------- slots show straight away; the backend's answer (seconds later) fills in "Sold Out" ----------
     import json as _json

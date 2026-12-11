@@ -160,9 +160,9 @@
   }
   var cached = cachedSlots();
   state.slots = cached ? cached.slots : (cfg.SLOTS || []).map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: false }; });
-  // Slot discount ({ S1: 699, S3: 699 }): only as the backend says (or said last visit), so the page never shows a
-  // price the backend won't charge.
-  state.slotDeals = (cached && cached.slotDeals) || {};
+  // Slot discount ({ S1: 699, S3: 699 }): shown straight away from config.js (kept in step with Code.gs), so the ₹699
+  // tags are there as the page opens; the backend's answer then replaces it, and Pay always charges the backend's price.
+  state.slotDeals = cfg.SLOT_DEALS || {};
   if (cached && cached.prices) {
     // Saved prices never carry a partner's price over to a visit without their link.
     state.prices = JSON.parse(JSON.stringify(cached.prices));

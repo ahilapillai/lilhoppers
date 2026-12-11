@@ -24,7 +24,7 @@ window.LH_CONFIG = {
   // soldOut: true shows a slot as Sold Out (and can't be picked) from the moment the page opens; the backend's answer still decides.
   SLOTS: [
     { id: 'S1', label: 'Slot 1', time: '2:00 PM – 3:30 PM' },
-    { id: 'S2', label: 'Slot 2', time: '4:00 PM – 5:30 PM', soldOut: true }, // closed 11 Dec (Slots sheet capacity set to the 35 booked)
+    { id: 'S2', label: 'Slot 2', time: '4:00 PM – 5:30 PM' },
     { id: 'S3', label: 'Slot 3', time: '5:30 PM – 7:00 PM' }
   ],
   // true while the backend has live Razorpay keys: the page starts without the 1-2-3 steps bar (paying online is

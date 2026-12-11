@@ -820,7 +820,10 @@ with sync_playwright() as p:
     cc = rb.new_context(viewport={'width': 390, 'height': 844}); cc.add_cookies([{'name': 'lh_closed_test', 'value': '1', 'url': BASE}, {'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])
     cp = cc.new_page(); cheld = []
     def closed_cfg(route):
-        resp = route.fetch(); route.fulfill(response=resp, body=resp.text().replace("API_URL: ''", "API_URL: 'https://api.test/exec'"))
+        body = route.fetch().text()
+        # close 4:00 PM here (soldOut: true), whether or not config.js has it closed today
+        body = body.replace("time: '4:00 PM – 5:30 PM' }", "time: '4:00 PM – 5:30 PM', soldOut: true }")
+        route.fulfill(status=200, headers={'Content-Type': 'application/javascript'}, body=body.replace("API_URL: ''", "API_URL: 'https://api.test/exec'"))
     cp.route('**/assets/js/config.js', closed_cfg)
     cp.route('https://api.test/**', lambda route: cheld.append(route))  # the backend hasn't answered yet
     cp.goto(BASE + '/book.html'); cp.wait_for_selector('.bk-slot')

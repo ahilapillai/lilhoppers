@@ -21,6 +21,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
             # The slot discount is tested with it switched on (2:00 PM and 5:30 PM at ₹699), and kept off elsewhere.
             src = re.sub(r"SLOT_DEALS:\s*\{[^}]*\}", "SLOT_DEALS: { S1: 699, S3: 699 }" if 'lh_slotdeals_test=1' in (self.headers.get('Cookie') or '') else "SLOT_DEALS: {}", src)
             # A slot closed in config.js (soldOut: true) stays open in the other tests, which book every slot.
+            # Santa gift bookings closed in config.js (GIFTS_OPEN: false) stay open in the other tests, which book gifts.
+            if 'lh_giftsclosed_test=1' not in (self.headers.get('Cookie') or ''):
+                src = re.sub(r"GIFTS_OPEN:\s*false", "GIFTS_OPEN: true", src)
             if 'lh_closed_test=1' not in (self.headers.get('Cookie') or ''):
                 src = re.sub(r",\s*soldOut:\s*true", "", src)
             if 'lh_analytics_test=1' in (self.headers.get('Cookie') or ''):
@@ -833,6 +836,29 @@ with sync_playwright() as p:
     cp.click('.bk-slot >> nth=1', force=True); cp.wait_for_timeout(150)
     check(cp.evaluate("!document.querySelectorAll('.bk-slot input')[1].checked") and 'Slot 2' not in cp.inner_text('#chooseLines'), 'closed slot: tapping 4:00 PM does nothing')
     cc.close()
+    # Santa gift bookings closed (GIFTS_OPEN: false): the add-on is greyed out with "too late to book"; a gift ticked
+    # earlier on this device is dropped, and the booking goes through without one
+    for vp in ({'width': 390, 'height': 844}, {'width': 1280, 'height': 900}):
+        gc = rb.new_context(viewport=vp); gp = gc.new_page(); gerr = []; gp.on('pageerror', lambda e: gerr.append(str(e)))
+        gp.goto(BASE + '/book.html?pay=razorpay'); gp.wait_for_selector('.bk-slot'); gp.click('.bk-slot >> nth=0'); gp.check('#giftOn'); gp.wait_for_timeout(150)
+        before = gp.evaluate("document.getElementById('sumPeek').textContent")
+        gc.add_cookies([{'name': 'lh_giftsclosed_test', 'value': '1', 'url': BASE}])
+        gp.reload(); gp.wait_for_selector('.bk-slot'); gp.wait_for_timeout(200)
+        g = gp.evaluate("(() => { const i = document.getElementById('giftOn'); return { checked: i.checked, disabled: i.disabled, note: document.getElementById('giftClosed').hidden ? '' : document.getElementById('giftClosed').textContent, closed: document.querySelector('.bk-addon-gift').classList.contains('is-closed') }; })()")
+        check(before == '₹1,237' and not g['checked'] and g['disabled'] and g['closed'] and g['note'] == 'Sorry, it\u2019s too late to book a gift from Santa now.'
+              and gp.evaluate("document.getElementById('sumPeek').textContent") == '₹938',
+              'gifts closed (%dpx): the gift is greyed out with "too late to book"; one ticked earlier is dropped (₹1,237 → ₹938) %s' % (vp['width'], g))
+        gp.click('.bk-addon-gift .bk-addon-main', force=True); gp.wait_for_timeout(100)
+        check(not gp.is_checked('#giftOn') and 'Gift' not in gp.inner_text('#chooseLines'), 'gifts closed (%dpx): tapping the gift does nothing' % vp['width'])
+        gp.locator('.bk-addon-gift').scroll_into_view_if_needed(); gp.locator('.bk-addon-gift').screenshot(path=f'{OUT}/gifts-closed-{vp["width"]}.png')
+        gp.click('.bk-slot >> nth=0'); gp.evaluate("window.LH_DEMO_PAY = 'pay'"); gp.fill('#email', 'late%d@example.com' % vp['width']); gp.fill('#phone', '9845055555'); name_kids(gp)
+        gp.click('#toPay')
+        gp.wait_for_selector('#step-paid:not([hidden])', timeout=8000)
+        gb = gp.evaluate("JSON.parse(localStorage.getItem('lh_demo_db_v1')).bookings.filter(b => b.email === 'late%d@example.com').pop()" % vp['width'])
+        check(gb['status'] == 'Verified' and int(gb.get('giftQty') or 0) == 0 and gb['expectedTotal'] == 938 and gp.is_hidden('#paidGiftLine'),
+              'gifts closed (%dpx): the booking goes through without a gift (₹938)' % vp['width'])
+        check(not gerr, 'gifts closed (%dpx): no script errors %s' % (vp['width'], gerr[:2]))
+        gc.close()
     # the "₹699" tags are there as the page opens (config.js), before the backend answers; its answer decides after that
     import json as _json
     tc = rb.new_context(viewport={'width': 390, 'height': 844}); tc.add_cookies([{'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])

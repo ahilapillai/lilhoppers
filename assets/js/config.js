@@ -15,6 +15,8 @@ window.LH_CONFIG = {
   // None now (Bhuvya's link was taken down on 11 Dec; lilhoppers.co/bhuvya forwards to book.html). Example:
   //   bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
   PARTNERS: {},
+  // Santa gift add-on: false greys it out on the booking page with "too late to book" (closed 11 Dec, the night before).
+  GIFTS_OPEN: false,
   // Slot discount ({ S1: 699, S3: 699 }: ₹699 per child at 2:00 PM and 5:30 PM; {} switches it off). The live price comes
   // from SLOT_DEALS in apps-script/Code.gs (the booking page shows it once the backend says so); this copy is for the
   // demo backend (assets/js/api.js).

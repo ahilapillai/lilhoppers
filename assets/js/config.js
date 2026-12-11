@@ -12,9 +12,9 @@ window.LH_CONFIG = {
   },
   // Partners (influencers): lilhoppers.co/<slug> opens the site with their price per child, and their bookings are tagged
   // with their name. Keep in step with PARTNERS in Code.gs (the backend charges this price). Add a /<slug>/index.html link page.
-  PARTNERS: {
-    bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
-  },
+  // None now (Bhuvya's link was taken down on 11 Dec; lilhoppers.co/bhuvya forwards to book.html). Example:
+  //   bhuvya: { name: 'Bhuvya', code: 'BHUVYA', childPrice: 799 }
+  PARTNERS: {},
   // Slot discount ({ S1: 699, S3: 699 }: ₹699 per child at 2:00 PM and 5:30 PM; {} switches it off). The live price comes
   // from SLOT_DEALS in apps-script/Code.gs (the booking page shows it once the backend says so); this copy is for the
   // demo backend (assets/js/api.js).

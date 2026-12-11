@@ -16,7 +16,8 @@ SITE = 'https://lilhoppers.co'
 
 def partners():
     cfg = open(os.path.join(ROOT, 'assets/js/config.js'), encoding='utf-8').read()
-    block = re.search(r'PARTNERS:\s*\{(.*?)\}\s*\}', cfg, re.S).group(1) + '}'
+    cfg = re.sub(r'^\s*//.*$', '', cfg, flags=re.M)  # skip commented-out examples
+    block = re.search(r'PARTNERS:\s*\{((?:[^{}]|\{[^{}]*\})*)\}', cfg).group(1)
     return [dict(slug=m[0], name=m[1], code=m[2], price=int(m[3])) for m in
             re.findall(r"(\w+):\s*\{\s*name:\s*'([^']+)',\s*code:\s*'([^']+)',\s*childPrice:\s*(\d+)\s*\}", block)]
 

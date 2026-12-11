@@ -90,13 +90,16 @@ python3 tests/e2e.py         # browser tests of every page in demo mode, includi
 
 ## Partner links (influencers)
 
-`lilhoppers.co/bhuvya` is the booking page with Bhuvya's price (₹799 per child). Every booking made through it is
-tagged "Bhuvya" (Referral column in the Sheet, "via Bhuvya" on the admin page and in alerts). Only that link has her
-price: the main site is always ₹899, even for someone who opened her link before.
+There are no partner links now. Bhuvya's (`lilhoppers.co/bhuvya`, ₹799 per child) was taken down on 11 Dec: that
+address now just forwards to `book.html` at the normal price (`bhuvya/index.html` is a small forwarding page). Her entry
+is still in `PARTNERS` in `apps-script/Code.gs`, but nothing on the site sends it, so it has no effect.
+
+A partner link is the booking page with the partner's price; every booking made through it is tagged with their name
+(Referral column in the Sheet, "via <name>" on the admin page and in alerts).
 
 - Partners are listed in `PARTNERS` in `assets/js/config.js` and in `apps-script/Code.gs` (which charges the price).
-- `bhuvya/index.html` is a copy of `book.html` made by `tools/partner_pages.py`. After changing `book.html`, run
-  `python3 tools/partner_pages.py` (the browser tests fail if the copy is out of date).
+- Each `<slug>/index.html` is a copy of `book.html` made by `tools/partner_pages.py`. After changing `book.html`, run
+  `python3 tools/partner_pages.py` (the browser tests fail if a copy is out of date).
 - To add a partner: add them to both `PARTNERS` lists, run the script, publish, and update Apps Script (New version).
 
 ## Coupon codes

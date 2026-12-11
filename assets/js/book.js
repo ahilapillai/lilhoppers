@@ -49,6 +49,10 @@
   }
   // The Santa gift is per child: ticking it gives every child a gift (each with their name).
   function giftQty() { return state.giftOn ? state.children : 0; }
+  // Santa gift bookings closed (config.js GIFTS_OPEN: false): the add-on is greyed out with "too late to book". A booking
+  // already paid with gifts keeps them.
+  var GIFTS_CLOSED = cfg.GIFTS_OPEN === false;
+  function giftsClosed() { return GIFTS_CLOSED && !locked(); }
   // The server's prices win (from 'availability'), so the summary always matches the amount in the QR.
   // On a partner's page (lilhoppers.co/bhuvya, see ref.js): their price joins the deals; the backend charges it too.
   var REF = window.LH_REF;
@@ -241,7 +245,11 @@
     $('kidsNote').textContent = admitLabel(n, state.extraParent);
     renderDeal(n);
     $('extraParent').checked = state.extraParent;
+    if (giftsClosed()) state.giftOn = false;
     $('giftOn').checked = state.giftOn;
+    $('giftOn').disabled = giftsClosed();
+    $('giftClosed').hidden = !giftsClosed();
+    document.querySelector('.bk-addon-gift').classList.toggle('is-closed', giftsClosed());
     $('photoOk').checked = !!state.photoOk;
     renderChildNames();
     renderSummary();

@@ -80,6 +80,9 @@ fieldset.bk-card{display:flex;flex-direction:column;gap:14px}
 .bk-addon-text{flex:1 1 auto;display:flex;flex-direction:column;gap:3px;min-width:0}
 .bk-addon-name{font-weight:800;font-size:17px}
 .bk-addon-desc{font-size:14px;color:#D2C8E6}
+.bk-addon-gift.is-closed .bk-addon-main{opacity:.45;cursor:not-allowed}
+.bk-addon-gift.is-closed input[type=checkbox]{cursor:not-allowed}
+.bk-addon-closed{margin:0 0 0 36px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.1);font-size:14px;font-weight:700;color:#FFE27A}
 .bk-tag{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:999px;border:1.5px solid #FCD419;color:#FCD419;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;vertical-align:2px}
 .bk-price{flex:0 0 auto;font-family:'Fredoka',ui-rounded,sans-serif;font-weight:600;font-size:19px;text-align:right;white-space:nowrap}
 .bk-price small{display:block;font-family:'Nunito',sans-serif;font-size:12px;font-weight:700;color:#D2C8E6}

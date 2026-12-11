@@ -20,6 +20,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
             # The analytics tests switch on test IDs with a cookie (the scripts themselves can't load offline).
             # The slot discount is tested with it switched on (2:00 PM and 5:30 PM at ₹699), and kept off elsewhere.
             src = re.sub(r"SLOT_DEALS:\s*\{[^}]*\}", "SLOT_DEALS: { S1: 699, S3: 699 }" if 'lh_slotdeals_test=1' in (self.headers.get('Cookie') or '') else "SLOT_DEALS: {}", src)
+            # A slot closed in config.js (soldOut: true) stays open in the other tests, which book every slot.
+            if 'lh_closed_test=1' not in (self.headers.get('Cookie') or ''):
+                src = re.sub(r",\s*soldOut:\s*true", "", src)
             if 'lh_analytics_test=1' in (self.headers.get('Cookie') or ''):
                 src = re.sub(r"ANALYTICS:\s*\{[^}]*\}", "ANALYTICS: { GA4_ID: 'G-TEST123', CLARITY_ID: 'clartest1', HOTJAR_ID: '', CONTENTSQUARE_ID: '', META_PIXEL_ID: '123456789012345' }", src)
             else:
@@ -838,6 +841,20 @@ with sync_playwright() as p:
     check(rp.locator('#couponOn').is_hidden() and rp.locator('#couponOpen').is_visible(), 'slot discount on: OK clears the note, "Have a coupon code?" is back')
     check(not rerr, 'slot discount on: no script errors %s' % rerr[:2])
     rc.close()
+    # a slot closed in config.js (4:00 PM: soldOut: true) shows Sold Out and can't be picked from the moment the page opens
+    cc = rb.new_context(viewport={'width': 390, 'height': 844}); cc.add_cookies([{'name': 'lh_closed_test', 'value': '1', 'url': BASE}, {'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])
+    cp = cc.new_page(); cheld = []
+    def closed_cfg(route):
+        resp = route.fetch(); route.fulfill(response=resp, body=resp.text().replace("API_URL: ''", "API_URL: 'https://api.test/exec'"))
+    cp.route('**/assets/js/config.js', closed_cfg)
+    cp.route('https://api.test/**', lambda route: cheld.append(route))  # the backend hasn't answered yet
+    cp.goto(BASE + '/book.html'); cp.wait_for_selector('.bk-slot')
+    check(len(cheld) == 1 and cp.locator('.bk-slot.is-sold').count() == 1 and 'sold out' in cp.inner_text('.bk-slot >> nth=1').lower()
+          and cp.evaluate("document.querySelectorAll('.bk-slot input')[1].disabled") and '₹699' in cp.inner_text('.bk-slot >> nth=0') and '₹699' in cp.inner_text('.bk-slot >> nth=2'),
+          'closed slot: 4:00 PM shows Sold Out and is disabled as the page opens, before the backend answers; 2:00 and 5:30 show ₹699')
+    cp.click('.bk-slot >> nth=1', force=True); cp.wait_for_timeout(150)
+    check(cp.evaluate("!document.querySelectorAll('.bk-slot input')[1].checked") and 'Slot 2' not in cp.inner_text('#chooseLines'), 'closed slot: tapping 4:00 PM does nothing')
+    cc.close()
     # the "₹699" tags are there as the page opens (config.js), before the backend answers; its answer decides after that
     import json as _json
     tc = rb.new_context(viewport={'width': 390, 'height': 844}); tc.add_cookies([{'name': 'lh_slotdeals_test', 'value': '1', 'url': BASE}])

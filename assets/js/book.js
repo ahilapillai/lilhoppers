@@ -159,7 +159,12 @@
     return null;
   }
   var cached = cachedSlots();
-  state.slots = cached ? cached.slots : (cfg.SLOTS || []).map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: false }; });
+  state.slots = cached ? cached.slots : (cfg.SLOTS || []).map(function (s) { return { id: s.id, label: s.label, time: s.time, soldOut: !!s.soldOut }; });
+  (cfg.SLOTS || []).forEach(function (c) { // a slot closed in config.js shows Sold Out at once, even over an older saved answer
+    if (!c.soldOut) return;
+    state.slots.forEach(function (s) { if (s.id === c.id) s.soldOut = true; });
+    if (state.slotId === c.id && !(state.hold && !state.holdStale && state.hold.slot && state.hold.slot.id === c.id)) state.slotId = null;
+  });
   // Slot discount ({ S1: 699, S3: 699 }): shown straight away from config.js (kept in step with Code.gs), so the ₹699
   // tags are there as the page opens; the backend's answer then replaces it, and Pay always charges the backend's price.
   state.slotDeals = cfg.SLOT_DEALS || {};
